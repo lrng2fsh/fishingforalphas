@@ -95,3 +95,16 @@ class ResearchApiTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 422)
         self.assertIn("numeric range", response.json()["detail"])
+
+    def test_option_chain_exposure_reports_positioning_assumption(self):
+        from test_exposure_research import CUTOFF, HEADER, chain_row
+
+        response = self.client.post("/v1/options/exposure", json={
+            "chain_csv": HEADER + chain_row("C1", "call", 100, 10),
+            "underlying": "FIXTURE", "source": "synthetic fixture", "as_of": CUTOFF,
+            "spot": 100, "positioning": "calls-long-puts-short",
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual(result["positioning"], "calls-long-puts-short")
+        self.assertEqual(result["exposures"]["gamma_dollars_per_1pct_spot"], 2000)

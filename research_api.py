@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictInt, Strin
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from earnings_research import run_study as study_earnings
+from exposure_research import run_exposure
 from market_data import AssetClass, Instrument
 from option_scenarios import DatedLeg, OptionScenario
 from options_lab import ExpirationPayoff, OptionLeg
@@ -170,3 +171,23 @@ def scenario(request: ScenarioInput):
                          fee_per_contract=request.fee_per_contract)
     return _evaluate(position.evaluate, request.valuation_date, request.spot, rate=request.rate,
                      dividend_yield=request.dividend_yield, volatility_shift=request.volatility_shift)
+
+
+
+class ExposureInput(Input):
+    chain_csv: CsvText
+    underlying: Label
+    source: Label
+    as_of: Label
+    spot: FiniteFloat
+    positioning: Literal["calls-long-puts-short", "calls-short-puts-long"]
+    expiry_limit: Label | None = None
+    convergence_threshold: FiniteFloat | None = None
+
+
+@app.post("/v1/options/exposure")
+def exposure(request: ExposureInput):
+    return _evaluate(run_exposure, request.chain_csv.encode(), underlying=request.underlying,
+                     source=request.source, as_of=request.as_of, spot=request.spot,
+                     positioning=request.positioning, expiry_limit=request.expiry_limit,
+                     convergence_threshold=request.convergence_threshold)

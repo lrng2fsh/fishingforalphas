@@ -65,9 +65,12 @@ pinned versions before adding each integration.
 - Delivered a pre-earnings IV research workflow using versioned scheduled events, exchange
   sessions, and IV observations with explicit availability. Ratio-diagonal execution research
   still needs historical option chains, stable universe coverage, and execution costs.
-- Delivered a loopback HTTP API for the five analysis workflows. The production workstation,
+- Delivered a loopback HTTP API for the research workflows. The production workstation,
   authenticated workers, and durable job storage remain open.
-- AI discovery, GEX and pinning, forecasting, portfolio
+- Delivered chain-based GEX, vanna, charm, and OI strike centroids from supplied publications.
+  Models expose both timestamps and the assumed positioning sign. SPX pinning calibration
+  requires historical point-in-time chains and an independent evaluation dataset.
+- AI discovery, forecasting, portfolio
   risk, trading journal, paper execution and SaaS deployment remain open.
 
 ## Market data licensing
@@ -76,3 +79,8 @@ pinned versions before adding each integration.
 applications, redistribution of derived works, and AI uses under the standard terms.
 No Coinbase data adapter or dataset was added. Verify the agreed terms for a provider before
 using its data for SaaS display, backtest exports, or AI research.
+
+[Massive's historical open interest](https://massive.com/blog/historical-open-interest-expands-massives-options-data)
+and [Databento's equities, futures, and options data](https://databento.com/docs/release-notes/release-notes-data)
+are candidates for provider evaluation. Confirm actual availability timestamps, completeness,
+symbol mapping, entitlements and permitted derived outputs before using either data feed.

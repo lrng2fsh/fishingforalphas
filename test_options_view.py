@@ -53,3 +53,23 @@ class OptionsViewTests(unittest.TestCase):
         self.assertFalse(app.error)
         self.assertEqual(len(app.metric), 7)
         self.assertTrue(app.get("download_button"))
+
+    def test_chain_exposure_upload(self):
+        from streamlit.testing.v1 import AppTest
+        from test_exposure_research import CUTOFF, HEADER, chain_row
+
+        app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+        app.radio[0].set_value("Options lab").run()
+        app.radio[1].set_value("Chain exposure").run()
+        payload = HEADER + chain_row("C1", "call", 100, 10) + chain_row("P1", "put", 102, 5)
+        app.get("file_uploader")[0].upload("chain.csv", payload.encode(), "text/csv")
+        for field, value in zip(app.text_input, ("FIXTURE", "synthetic fixture", CUTOFF, "")):
+            field.set_value(value)
+        app.number_input[0].set_value(100.)
+        app.selectbox[0].set_value("calls-long-puts-short")
+        app.run()
+        app.button[0].click().run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        self.assertEqual([metric.value for metric in app.metric], ["100.00", "102.00", "2.00"])
+        self.assertTrue(app.get("download_button"))
