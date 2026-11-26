@@ -78,3 +78,32 @@ require a settlement path and are outside this workflow. The chart samples a spo
 around the entered scenario price. The report records the leg inputs, model assumptions,
 central valuation, and sampled curve. This is a manual model, with no quote calibration,
 volatility surface, exercise modeling, or earnings performance evidence.
+
+## Pre-earnings implied volatility
+
+Supply historical scheduled announcement versions and IV snapshots with original availability
+timestamps. Reconstructing prior announcement dates from today's calendar would introduce
+look-ahead. Use these CSV columns:
+
+- Events use `event_id,symbol,announces_at,available_at`. Keep the same event ID across all
+  revisions. A blank `announces_at` marks a cancellation. Provide the actual scheduled time
+  known at that moment, including offsets. Do not substitute an eventual realized time.
+- IV uses `symbol,observed_at,available_at,annual_iv`. Annual IV is decimal, so 25% is 0.25.
+  Select a consistent definition across names and dates, such as a 30-day constant-maturity ATM
+  series. The study measures the series provided and does not infer or validate its construction.
+- Sessions use `opens_at,closes_at` for the matching exchange, from before the first possible
+  entry through the first session close at or after the last scheduled announcement.
+
+Define the event session as the first session whose close is at or after the scheduled announcement.
+An after-close announcement is therefore assigned to the next session. Entry uses the schedule
+available at the close ten sessions before that event session by default. Exit defaults to
+one session before it. Marks must be observed within the same session, available by its close,
+and observed no more than 30 minutes before the close by default. Use the most recently observed
+eligible mark and then the latest eligible publication of it.
+
+If a revision becomes known after entry and before or at exit, classify the event as changed.
+Events missing timely schedules or IV are reported with their own coverage status.
+Summary statistics use measured events. Missing snapshots and revised schedules may create
+selection effects. Supply the researched universe and event history as they existed at each date
+to address survivorship. This workflow measures changes in IV. It does not model a ratio
+double diagonal's delta, gamma, timing, quotes, execution costs, or realized P/L.

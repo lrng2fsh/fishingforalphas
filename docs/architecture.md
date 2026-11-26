@@ -56,8 +56,11 @@ pinned versions before adding each integration.
   The [LEAN runtime spike](lean-compatibility.md) passed the upstream sample and surfaced production dependency audit findings.
 - Delivered a manual single-expiry options payoff lab with multileg risk bounds, breakevens,
   and JSON export. Added European multi-expiry model P/L, IV shifts, and spot Greeks using
-  QuantLib. Point-in-time options quotes and earnings event research remain pending.
-- AI discovery, GEX and pinning, pre-earnings volatility, forecasting, portfolio
+  QuantLib. Point-in-time options-chain transport and contract execution remain pending.
+- Delivered a pre-earnings IV research workflow using versioned scheduled events, exchange
+  sessions, and IV observations with explicit availability. Ratio-diagonal execution research
+  still needs historical option chains, stable universe coverage, and execution costs.
+- AI discovery, GEX and pinning, forecasting, portfolio
   risk, trading journal, paper execution and SaaS deployment remain open.
 
 ## Market data licensing
