@@ -70,8 +70,11 @@ pinned versions before adding each integration.
 - Delivered chain-based GEX, vanna, charm, and OI strike centroids from supplied publications.
   Models expose both timestamps and the assumed positioning sign. SPX pinning calibration
   requires historical point-in-time chains and an independent evaluation dataset.
-- AI discovery, forecasting, portfolio
-  risk, trading journal, paper execution and SaaS deployment remain open.
+- Delivered a local SQLite paper-fill journal with transactional cash and position checks,
+  idempotent fill IDs, and FIFO realized P/L. Paper order simulation, mark-to-market risk,
+  and broker reconciliation remain open.
+- AI discovery, forecasting, complete portfolio risk, multi-asset execution, and SaaS deployment
+  remain open.
 
 ## Market data licensing
 

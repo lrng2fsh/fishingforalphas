@@ -87,3 +87,18 @@ python -m exposure_research chain.csv --underlying SPX --source "vendor chain ve
 ```
 
 Use the [chain data contract and exposure units](docs/research-foundation.md#options-chain-exposure).
+
+## Local paper journal
+
+Record simulated equity fills in a SQLite database. Choose a path outside the repository
+for your trading records.
+
+```sh
+python -m paper_ledger paper.sqlite init --cash 10000.00
+python -m paper_ledger paper.sqlite fill --id demo-buy --time 2026-01-16T15:30:00Z \
+  --symbol DEMO --side buy --quantity 10 --price 50.00 --fee 0.65
+python -m paper_ledger paper.sqlite journal
+```
+
+The commands above use an illustrative fill. The
+[paper journal rules](docs/research-foundation.md#paper-journal) cover the ledger's scope.
