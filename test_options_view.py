@@ -1,0 +1,30 @@
+from datetime import date
+from importlib.util import find_spec
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+
+@unittest.skipUnless(find_spec("streamlit"), "browser prototype dependencies")
+class OptionsViewTests(unittest.TestCase):
+    def test_populated_payoff_renders_metrics_and_report_control(self):
+        import pandas as pd
+        from streamlit.testing.v1 import AppTest
+
+        app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+        app.radio[0].set_value("Options lab").run()
+        self.assertFalse(app.exception)
+        self.assertTrue(app.info)
+        app.text_input[0].set_value("FIXTURE")
+        app.date_input[0].set_value(date(2026, 12, 18))
+        rows = pd.DataFrame(
+            [("call", 1, 95, 7), ("call", -2, 100, 4), ("call", 1, 105, 2)],
+            columns=["right", "quantity", "strike", "premium"],
+        )
+        with patch("streamlit.data_editor", return_value=rows):
+            app.run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        self.assertEqual([metric.value for metric in app.metric],
+                         ["-102.60", "397.40", "-102.60"])
+        self.assertTrue(app.get("download_button"))

@@ -54,5 +54,7 @@ pinned versions before adding each integration.
   exporter supplies NYSE sessions.
 - Next engineering milestone is a read-only market data adapter, then LEAN parity for session timing, fills, fees, and end-of-session liquidation.
   LEAN parity requires a worker with Docker or the source build toolchain.
-- AI discovery, options analytics, GEX and pinning, pre-earnings volatility, forecasting, portfolio
+- Delivered a manual single-expiry options payoff lab with multileg risk bounds, breakevens,
+  and JSON export. Quotes, Greeks, volatility scenarios, and multi-expiry analysis are pending.
+- AI discovery, GEX and pinning, pre-earnings volatility, forecasting, portfolio
   risk, trading journal, paper execution and SaaS deployment remain open.

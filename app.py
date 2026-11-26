@@ -4,12 +4,17 @@ import streamlit as st
 import pandas as pd
 from engine import backtest
 from market_data import AssetClass, Instrument
+from options_view import render_options_lab
 from orb import run_orb
 from research import load_csv, run_study
 
 st.set_page_config(page_title="FishingForAlphas", layout="wide")
 st.title("FishingForAlphas | Research")
-st.caption("Reference research engine — cash instruments only; no live execution")
+workspace = st.radio("Workspace", ["Strategy research", "Options lab"], horizontal=True)
+if workspace == "Options lab":
+    render_options_lab()
+    st.stop()
+st.caption("Cash instrument strategy research")
 asset = st.selectbox("Instrument class", ["Equity", "Spot crypto"])
 symbol = st.text_input("Symbol", "SPY" if asset == "Equity" else "BTC/USD")
 fee = st.number_input("Execution cost (bps per side)", min_value=0., max_value=9999., value=5.)
