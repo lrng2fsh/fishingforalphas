@@ -1,4 +1,4 @@
-# FishingForAlpha
+# FishingForAlphas
 
 Multi-asset quantitative research, strategy discovery, backtesting and execution platform for equities, futures, options and crypto.
 
