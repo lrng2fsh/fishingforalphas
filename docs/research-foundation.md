@@ -21,3 +21,31 @@ liquidity, financing, market calendars, and missing bar detection are pending. U
 price adjustment on both open and close. A single-symbol CSV cannot establish a point-in-time
 universe or demonstrate survivorship controls. Repeated holdout inspection turns that period into
 development data. Use a separate untouched period before making performance claims.
+
+## Opening range breakout replay
+
+Supply a single equity's unadjusted, regular-session OHLC bars at the chosen interval, plus a
+session schedule from that exchange or provider. Use the same coverage period for both inputs.
+
+- Bars CSV columns are `opens_at,closes_at,available_at,open,high,low,close`. Use ISO timestamps
+  with UTC offsets. `available_at` records when the completed bar or its revision became known.
+  Preserve original publication times and values when the source provides them. A final
+  revised-only history cannot reproduce point-in-time signals.
+- Sessions CSV columns are `opens_at,closes_at`. List sessions in chronological order, including
+  early closes. Omit holidays. Use the applicable offset on each date. The replay requires every
+  scheduled bar and rejects gaps, misaligned bars, and out-of-session records.
+- The replay takes the high of the first N minutes and requires a later completed bar to close
+  above it. It uses first-publication values throughout. The next open qualifies only when both
+  the full opening range and the signal are available by that instant. Equal timestamps assume
+  zero processing delay. Signals with missed next-open fills expire.
+- Each session allows at most one long position with fractional sizing. Exit uses the open of
+  the last scheduled bar, one interval before the close. Both fills use first-reported bar opens
+  as historical execution proxies and apply proportional fees. Reported drawdown uses the
+  session-end cash curve. Quotes, spread, slippage, market impact, and intraday drawdown are
+  outside this model.
+
+The report identifies both inputs by SHA-256. Supply the provider and dataset version through
+`--source`. The ingestion class also exposes as-of snapshots using the latest revision published
+by a requested timestamp. The optional XNYS exporter uses the pinned `exchange-calendars` release.
+Compare its schedule with exchange notices for ad hoc interruptions and use the appropriate
+calendar for the dataset. Historical provider transport remains pending.

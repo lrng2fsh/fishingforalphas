@@ -4,6 +4,7 @@ import streamlit as st
 import pandas as pd
 from engine import backtest
 from market_data import AssetClass, Instrument
+from orb import run_orb
 from research import load_csv, run_study
 
 st.set_page_config(page_title="FishingForAlphas", layout="wide")
@@ -11,9 +12,36 @@ st.title("FishingForAlphas | Research")
 st.caption("Reference research engine — cash instruments only; no live execution")
 asset = st.selectbox("Instrument class", ["Equity", "Spot crypto"])
 symbol = st.text_input("Symbol", "SPY" if asset == "Equity" else "BTC/USD")
-upload = st.file_uploader("Historical CSV: date, open, close", type="csv")
 fee = st.number_input("Execution cost (bps per side)", min_value=0., max_value=9999., value=5.)
-mode = st.radio("Evaluation", ["Holdout study", "Reference backtest"], horizontal=True)
+mode = st.radio("Evaluation", ["Holdout study", "Reference backtest", "ORB replay"], horizontal=True)
+if mode == "ORB replay":
+    if asset != "Equity":
+        st.info("Select Equity to run ORB replay.")
+        st.stop()
+    published = st.file_uploader("Published OHLC bars CSV", type="csv")
+    sessions = st.file_uploader("Exchange sessions CSV", type="csv")
+    source = st.text_input("Data source and version")
+    interval = st.number_input("Bar interval (minutes)", min_value=1, value=5)
+    opening_range = st.number_input("Opening range (minutes)", min_value=1, value=15)
+    if st.button("Run ORB replay", type="primary", disabled=published is None or sessions is None):
+        try:
+            report = run_orb(published.getvalue(), sessions.getvalue(), symbol=symbol, source=source,
+                             interval_minutes=interval, range_minutes=opening_range, fee_bps=fee)
+            result_json = json.dumps(report, indent=2, allow_nan=False)
+            a, b, c = st.columns(3)
+            a.metric("Return", f'{report["return"]:.2%}')
+            b.metric("Session-end drawdown", f'{report["session_end_max_drawdown"]:.2%}')
+            c.metric("Completed trades", len(report["trades"]))
+            st.line_chart(pd.DataFrame(report["session_end_equity"]).set_index("session_close"))
+            if report["trades"]:
+                st.dataframe(pd.DataFrame(report["trades"]))
+            st.download_button("Download ORB report", result_json, "orb-replay.json",
+                               "application/json", on_click="ignore")
+        except (ValueError, OverflowError) as exc:
+            st.error(str(exc))
+    st.stop()
+
+upload = st.file_uploader("Historical CSV: date, open, close", type="csv")
 if mode == "Holdout study":
     cutoff = st.text_input("Holdout start (ISO date or timestamp with offset)")
     candidates = st.text_input("Candidate moving average windows", "5, 10, 20")

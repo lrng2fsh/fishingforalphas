@@ -40,16 +40,19 @@ isolation, role checks, workload quotas, operational telemetry, backups, and mar
 | [QuantLib](https://www.quantlib.org/license.shtml) | BSD 3-Clause | Candidate for pricing, curves, and calendars. Verify bindings, supported exercise styles, settlement conventions, and Greeks against known cases. |
 | [CCXT](https://github.com/ccxt/ccxt/blob/master/LICENSE.txt) | MIT | Candidate for read-only crypto adapters. Verify symbol mapping, candle finality, gaps, pagination, and venue-specific terms. |
 
-The upstream review is preliminary. This slice installs none of these libraries and introduces
-no runtime dependencies. Recheck official license texts, packages, transitive dependencies,
-model weights, API terms, and distribution rights against pinned versions before integration.
+The six projects above remain candidates. The optional calendar exporter uses
+[exchange-calendars 4.13](https://pypi.org/project/exchange_calendars/4.13/) under Apache 2.0.
+Recheck packages, transitive dependencies, model weights, API terms, and distribution rights against
+pinned versions before adding each integration.
 
 ## Progress
 
 - Delivered CSV-based equity and spot crypto baseline plus a chronological holdout study with a CLI,
   browser prototype and downloadable JSON. The reference simulation uses cash accounting.
-- Next engineering milestone is point-in-time provider ingestion, then a LEAN worker compatibility
-  spike and an intraday ORB replay using an actual exchange calendar. The workstation and options
-  analytics can consume these versioned inputs and run results.
+- Delivered revision-aware intraday CSV ingestion and cash equity ORB replay with a supplied
+  session schedule, including explicit bar availability and early-close support. The optional XNYS
+  exporter supplies NYSE sessions.
+- Next engineering milestone is a read-only market data adapter, then LEAN parity for session timing, fills, fees, and end-of-session liquidation.
+  LEAN parity requires a worker with Docker or the source build toolchain.
 - AI discovery, options analytics, GEX and pinning, pre-earnings volatility, forecasting, portfolio
   risk, trading journal, paper execution and SaaS deployment remain open.

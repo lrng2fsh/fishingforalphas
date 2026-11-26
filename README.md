@@ -25,3 +25,20 @@ Use a CSV with `date,open,close`, ascending unique dates, and completed bars. In
 require a UTC offset. Pick the cutoff and window grid before examining holdout performance.
 
 See [research semantics](docs/research-foundation.md) and [architecture and progress](docs/architecture.md).
+
+## Replay an opening range breakout
+
+```sh
+python -m orb bars.csv sessions.csv --symbol SPY --source "vendor dataset version" \
+  --interval-minutes 5 --range-minutes 15
+```
+
+Generate a regular-session NYSE schedule when your data uses that calendar.
+
+```sh
+python -m pip install -r requirements-calendar.txt
+python -m exchange_sessions 2026-11-01 2026-11-30 > sessions.csv
+```
+
+The Streamlit prototype also offers **ORB replay** for equities. See the
+[ORB input contract and fill rules](docs/research-foundation.md#opening-range-breakout-replay).
