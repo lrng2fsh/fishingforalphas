@@ -5,7 +5,12 @@
 Separate the browser workstation, a versioned research API, and isolated research workers.
 Use PostgreSQL for tenants, instrument identity, run manifests, strategy specifications, and
 journals. Store versioned data snapshots and bulky results in object storage with columnar files.
-The browser receives job status and results through the API. Streamlit is a local prototype.
+The browser will receive job status and results through the API. Streamlit is a local prototype.
+The initial [local API](../README.md#local-research-api) uses FastAPI 0.165.0 (MIT) and
+Uvicorn 0.52.1 (BSD 3-Clause). It exposes the existing research functions under versioned
+JSON endpoints. It runs synchronously with request limits and performs no persistence.
+Before deployment, add authentication, job isolation, budgets, audit logs, and tenant-scoped
+datasets and manifests.
 
 Provider adapters normalize venue, instrument, timezone, interval, open/close timestamps,
 availability timestamps, corporate actions, and data revisions. Preserve original provider
@@ -60,6 +65,8 @@ pinned versions before adding each integration.
 - Delivered a pre-earnings IV research workflow using versioned scheduled events, exchange
   sessions, and IV observations with explicit availability. Ratio-diagonal execution research
   still needs historical option chains, stable universe coverage, and execution costs.
+- Delivered a loopback HTTP API for the five analysis workflows. The production workstation,
+  authenticated workers, and durable job storage remain open.
 - AI discovery, GEX and pinning, forecasting, portfolio
   risk, trading journal, paper execution and SaaS deployment remain open.
 

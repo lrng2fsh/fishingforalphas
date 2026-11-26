@@ -28,10 +28,15 @@ def backtest(bars, window=3, cash=10000., fee_bps=5., *, warmup=0):
             continue
         # Signal uses only completed prior bars; fill at next open.
         if len(closes) >= window:
-            long = closes[-1] > sum(closes[-window:]) / window
+            average = sum(closes[-window:]) / window
+            if not isfinite(average):
+                raise ValueError("Moving average exceeds the supported numeric range")
+            long = closes[-1] > average
             price = b["open"]
             if long and not units:
-                units = cash / (price * (1 + rate))
+                units = cash / price / (1 + rate)
+                if not isfinite(units) or units <= 0:
+                    raise ValueError("Position size exceeds the supported numeric range")
                 cash = 0.
                 trades.append((b["date"], "BUY", price))
             elif not long and units:
@@ -40,9 +45,14 @@ def backtest(bars, window=3, cash=10000., fee_bps=5., *, warmup=0):
                 trades.append((b["date"], "SELL", price))
         closes.append(b["close"])
         value = cash + units * b["close"]
+        if not isfinite(value):
+            raise ValueError("Equity exceeds the supported numeric range")
         peak = max(peak, value)
         drawdown = max(drawdown, 1 - value / peak)
         equity.append({"date": b["date"], "equity": value})
+    total_return = equity[-1]["equity"] / initial - 1
+    if not isfinite(total_return):
+        raise ValueError("Return exceeds the supported numeric range")
     return {"equity": equity, "trades": trades,
-            "return": equity[-1]["equity"] / initial - 1,
+            "return": total_return,
             "max_drawdown": drawdown, "open_units": units}

@@ -56,9 +56,10 @@ def run_orb(bars_csv, sessions_csv, *, symbol, source, interval_minutes, range_m
             signal, entry = bars[index - 1:index + 1]
             if max(range_known_at, signal.available_at) > entry.opens_at or signal.close <= threshold:
                 continue
-            units = cash / (entry.open * (1 + rate))
-            proceeds = units * exit_bar.open * (1 - rate)
-            if not isfinite(proceeds):
+            units = cash / entry.open / (1 + rate)
+            gross_proceeds = units * exit_bar.open
+            proceeds = gross_proceeds * (1 - rate)
+            if not 0 < units < float("inf") or not isfinite(gross_proceeds):
                 raise ValueError("Trade values exceed the supported numeric range")
             trades.append({
                 "session_open": session.opens_at.isoformat(),
@@ -80,6 +81,9 @@ def run_orb(bars_csv, sessions_csv, *, symbol, source, interval_minutes, range_m
         daily_equity.append({"session_close": session.closes_at.isoformat(), "equity": cash})
     if bars_by_open:
         raise ValueError("Bars outside the supplied session schedule")
+    total_return = cash / initial_cash - 1
+    if not isfinite(total_return):
+        raise ValueError("Return exceeds the supported numeric range")
     return {
         "strategy": "orb-close-confirmed-v1",
         "data_source": source,
@@ -93,7 +97,7 @@ def run_orb(bars_csv, sessions_csv, *, symbol, source, interval_minutes, range_m
         "initial_cash": initial_cash,
         "fee_bps_per_side": fee_bps,
         "ending_cash": cash,
-        "return": cash / initial_cash - 1,
+        "return": total_return,
         "session_end_max_drawdown": session_drawdown,
         "session_end_equity": daily_equity,
         "trades": trades,
