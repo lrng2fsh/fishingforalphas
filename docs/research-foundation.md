@@ -107,3 +107,33 @@ Summary statistics use measured events. Missing snapshots and revised schedules 
 selection effects. Supply the researched universe and event history as they existed at each date
 to address survivorship. This workflow measures changes in IV. It does not model a ratio
 double diagonal's delta, gamma, timing, quotes, execution costs, or realized P/L.
+
+## Options chain exposure
+
+The chain CSV is for one underlying and contains
+`contract,right,strike,expires_at,multiplier,open_interest,oi_available_at,greeks_available_at,delta,gamma,vanna,charm`.
+Use actual publication times with offsets. Preserve each matched row as it was known, including
+revisions. Set the expiration timestamp to the end of the contract's usable exposure period,
+using the correct AM or PM contract convention. The snapshot includes the latest published
+nonexpired row per contract with both timestamps at or before the cutoff. The optional expiration
+limit allows focused slices, including same-day expiries. The report includes the range of
+selected publication timestamps. Use spot as observed at the same cutoff.
+
+Input Greeks are for a long option per underlying unit. Delta is per spot unit, gamma is
+the change in delta per spot unit, vanna is the change in delta per 1.00 change in annual IV,
+and charm is the change in delta per elapsed calendar day. Normalize provider conventions
+before import. Signed units are open interest multiplied by the contract multiplier and the
+sign assigned by the user-selected call/put positioning assumption.
+
+- Delta dollars are signed units × delta × spot.
+- Gamma exposure estimates change in delta-dollar exposure per 1% spot shock at the current
+  spot conversion, using signed units × gamma × spot² ÷ 100.
+- Vanna exposure estimates delta dollars per +1 percentage point of IV, using
+  signed units × vanna × spot ÷ 100.
+- Charm exposure estimates delta dollars per elapsed calendar day, using
+  signed units × charm × spot.
+
+Call and put centroids weight strikes by contract open interest within each side. The optional
+threshold compares the absolute strike gap. This is a single-snapshot positioning model.
+Open interest does not identify dealer holdings, intraday trades can change positions, and
+a small centroid gap does not establish a pinning probability or price forecast.

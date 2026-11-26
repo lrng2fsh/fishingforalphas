@@ -6,14 +6,17 @@ import json
 import pandas as pd
 import streamlit as st
 
+from exposure_view import render_exposure
 from options_lab import ExpirationPayoff, OptionLeg
 from option_scenarios import DatedLeg, OptionScenario
 
 
 def render_options_lab():
-    analysis = st.radio("Options analysis", ["Expiration payoff", "Multi-expiry scenario"],
+    analysis = st.radio("Options analysis", ["Expiration payoff", "Multi-expiry scenario", "Chain exposure"],
                         horizontal=True)
-    if analysis == "Multi-expiry scenario":
+    if analysis == "Chain exposure":
+        render_exposure()
+    elif analysis == "Multi-expiry scenario":
         _render_scenario()
     else:
         _render_expiration()

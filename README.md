@@ -75,5 +75,15 @@ python -m uvicorn research_api:app --host 127.0.0.1 --port 8000
 ```
 
 Open the [interactive API schema](http://127.0.0.1:8000/docs). Version 1 exposes holdout
-studies, ORB replay, earnings IV studies, and both options models. Requests are UTF-8 JSON.
+studies, ORB replay, earnings IV studies, and options models including chain exposure. Requests are UTF-8 JSON.
 CSV fields contain the original CSV text. This development server is for loopback use.
+
+## Options chain exposure
+
+Open **Options lab → Chain exposure**, or run the CLI with a point-in-time chain CSV.
+
+```sh
+python -m exposure_research chain.csv --underlying SPX --source "vendor chain version"   --as-of 2026-01-16T18:00:00Z --spot 6000 --positioning calls-long-puts-short
+```
+
+Use the [chain data contract and exposure units](docs/research-foundation.md#options-chain-exposure).
