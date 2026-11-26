@@ -66,3 +66,14 @@ python -m earnings_research events.csv iv.csv sessions.csv \
 ```
 
 See the [data contract and decision cutoffs](docs/research-foundation.md#pre-earnings-implied-volatility).
+
+## Local research API
+
+```sh
+python -m pip install -r requirements-api.txt
+python -m uvicorn research_api:app --host 127.0.0.1 --port 8000
+```
+
+Open the [interactive API schema](http://127.0.0.1:8000/docs). Version 1 exposes holdout
+studies, ORB replay, earnings IV studies, and both options models. Requests are UTF-8 JSON.
+CSV fields contain the original CSV text. This development server is for loopback use.

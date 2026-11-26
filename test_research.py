@@ -18,8 +18,9 @@ class HoldoutTests(unittest.TestCase):
 
     def test_holdout_prices_cannot_change_training_scores_or_selection(self):
         common = [10, 15, 12, 16, 14]
-        first = run_study(fixture(common + [15, 18]), self.instrument, "2025-01-06", [2, 3])
-        second = run_study(fixture(common + [25, 8]), self.instrument, "2025-01-06", [2, 3])
+        opens = common + [15, 15]
+        first = run_study(fixture(common + [15, 18], opens), self.instrument, "2025-01-06", [2, 3])
+        second = run_study(fixture(common + [25, 8], opens), self.instrument, "2025-01-06", [2, 3])
         self.assertEqual(first["training_scores"], second["training_scores"])
         self.assertEqual(first["selected_window"], second["selected_window"])
         self.assertNotEqual(first["csv_sha256"], second["csv_sha256"])
