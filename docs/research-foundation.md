@@ -62,3 +62,19 @@ Use this view for single-expiry structures such as verticals, butterflies and ir
 It excludes early exercise and assignment, exercise fees, margin, stock legs, contract-specific
 deliverables and intraday valuation. Ratio diagonals and earnings volatility require
 multi-expiry pricing, point-in-time quotes and volatility scenarios.
+
+## Multi-expiry scenarios
+
+The multi-expiry mode uses QuantLib's Black calculator for European options with a flat
+continuously compounded interest rate, continuous dividend yield, and Actual/365 time.
+Supply the entry premium and annual IV per leg. The IV shift is in absolute percentage
+points. Model P/L combines the signed position value with entry cash flow after fees.
+Delta is per unit of spot, gamma is the change in delta per unit of spot, theta is per
+calendar day, and vega is per one percentage point of annual IV.
+
+At the first expiration, that day's legs settle at intrinsic value while later legs retain
+time value. Position Greeks are omitted at that boundary. Scenarios after the first expiry
+require a settlement path and are outside this workflow. The chart samples a spot range
+around the entered scenario price. The report records the leg inputs, model assumptions,
+central valuation, and sampled curve. This is a manual model, with no quote calibration,
+volatility surface, exercise modeling, or earnings performance evidence.
