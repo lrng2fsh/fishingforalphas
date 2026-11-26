@@ -53,3 +53,16 @@ includes all position inputs and payoff vertices.
 Choose **Multi-expiry scenario** to model calendars and diagonals at a date on or before
 the first expiration. Enter IV per leg and apply a parallel IV shift. The worksheet shows
 modeled P/L and position Greeks before the first expiration.
+
+## Pre-earnings implied volatility study
+
+Open **Earnings research** or run the CLI with a historical announcement schedule, one
+consistently defined IV series, and the exchange sessions covering the study window.
+
+```sh
+python -m earnings_research events.csv iv.csv sessions.csv \
+  --event-source "announcement history version" --iv-source "IV dataset version" \
+  --iv-series "30-day constant-maturity ATM IV" --entry-sessions 10 --exit-sessions 1
+```
+
+See the [data contract and decision cutoffs](docs/research-foundation.md#pre-earnings-implied-volatility).

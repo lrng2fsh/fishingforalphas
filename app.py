@@ -2,6 +2,7 @@ import json
 
 import streamlit as st
 import pandas as pd
+from earnings_view import render_earnings_study
 from engine import backtest
 from market_data import AssetClass, Instrument
 from options_view import render_options_lab
@@ -10,9 +11,12 @@ from research import load_csv, run_study
 
 st.set_page_config(page_title="FishingForAlphas", layout="wide")
 st.title("FishingForAlphas | Research")
-workspace = st.radio("Workspace", ["Strategy research", "Options lab"], horizontal=True)
+workspace = st.radio("Workspace", ["Strategy research", "Options lab", "Earnings research"], horizontal=True)
 if workspace == "Options lab":
     render_options_lab()
+    st.stop()
+if workspace == "Earnings research":
+    render_earnings_study()
     st.stop()
 st.caption("Cash instrument strategy research")
 asset = st.selectbox("Instrument class", ["Equity", "Spot crypto"])
