@@ -2,8 +2,8 @@ import streamlit as st
 import pandas as pd
 from engine import backtest
 
-st.set_page_config(page_title="FishingForAlpha", layout="wide")
-st.title("FishingForAlpha | Research")
+st.set_page_config(page_title="FishingForAlphas", layout="wide")
+st.title("FishingForAlphas | Research")
 st.caption("Reference research engine — cash instruments only; no live execution")
 asset = st.selectbox("Instrument class", ["Equity", "Spot crypto"])
 symbol = st.text_input("Symbol", "SPY" if asset == "Equity" else "BTC/USD")
