@@ -137,3 +137,19 @@ Call and put centroids weight strikes by contract open interest within each side
 threshold compares the absolute strike gap. This is a single-snapshot positioning model.
 Open interest does not identify dealer holdings, intraday trades can change positions, and
 a small centroid gap does not establish a pinning probability or price forecast.
+
+## Paper journal
+
+Initialize a one-account USD ledger, then record manual simulated fills in timestamp order.
+Use a unique fill ID for each execution. An exact retry returns the recorded fill. Reusing an
+ID with changed terms fails. Positions are whole shares, long only, with cash and inventory
+checks in the same transaction as each recorded fill.
+
+Amounts and fees are tracked in cents. Prices accept four decimal places and extended amounts
+and partial FIFO basis are rounded to cents. Entry fees increase the purchase lot basis.
+Exit fees reduce proceeds in realized P/L. The remaining basis stays with the open lot.
+The journal returns cash, open shares and basis, per-sale and aggregate realized P/L, and fills.
+
+This is local, manual paper bookkeeping. Broker routing, automatic simulation fills, mark-to-market
+valuation, transfers, corporate actions, multi-currency, reconciliation, and tax reporting remain
+outside the ledger.
