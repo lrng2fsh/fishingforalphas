@@ -49,3 +49,7 @@ Open **Options lab** in the browser prototype. Enter a single underlying and sha
 then add calls or puts with signed quantities, strike prices, and per-unit premiums. The lab
 shows the expiration payoff, bounded or unbounded risk, and breakeven prices. The JSON report
 includes all position inputs and payoff vertices.
+
+Choose **Multi-expiry scenario** to model calendars and diagonals at a date on or before
+the first expiration. Enter IV per leg and apply a parallel IV shift. The worksheet shows
+modeled P/L and position Greeks before the first expiration.

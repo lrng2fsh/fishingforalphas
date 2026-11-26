@@ -28,3 +28,28 @@ class OptionsViewTests(unittest.TestCase):
         self.assertEqual([metric.value for metric in app.metric],
                          ["-102.60", "397.40", "-102.60"])
         self.assertTrue(app.get("download_button"))
+
+    @unittest.skipUnless(find_spec("QuantLib"), "QuantLib pricing dependency")
+    def test_multi_expiry_scenario_renders_model_and_greeks(self):
+        import pandas as pd
+        from streamlit.testing.v1 import AppTest
+
+        app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+        app.radio[0].set_value("Options lab").run()
+        app.radio[1].set_value("Multi-expiry scenario").run()
+        self.assertFalse(app.exception)
+        rows = pd.DataFrame(
+            [("put", -1, 105, 5, date(2026, 12, 18), 25),
+             ("put", 1, 100, 7, date(2027, 1, 15), 25)],
+            columns=["right", "quantity", "strike", "premium", "expiration", "iv_pct"],
+        )
+        app.text_input[0].set_value("FIXTURE")
+        app.date_input[0].set_value(date(2026, 12, 17))
+        app.number_input[0].set_value(100.)
+        with patch("streamlit.data_editor", return_value=rows):
+            app.run()
+            app.button[0].click().run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        self.assertEqual(len(app.metric), 7)
+        self.assertTrue(app.get("download_button"))
