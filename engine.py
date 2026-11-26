@@ -1,10 +1,12 @@
 """Single-instrument, long-only reference backtest. No leverage or derivatives."""
 from math import isfinite
 
-def backtest(bars, window=3, cash=10000., fee_bps=5.):
+def backtest(bars, window=3, cash=10000., fee_bps=5., *, warmup=0):
     if not isinstance(window, int) or window < 2 or not isfinite(cash) or cash <= 0 or not isfinite(fee_bps) or not 0 <= fee_bps < 10000:
         raise ValueError("Invalid parameters")
     bars = list(bars)
+    if type(warmup) is not int or not 0 <= warmup < len(bars):
+        raise ValueError("Invalid warmup length")
     if len(bars) <= window:
         raise ValueError("Insufficient history")
     dates = [b["date"] for b in bars]
@@ -20,7 +22,10 @@ def backtest(bars, window=3, cash=10000., fee_bps=5.):
     trades, equity = [], []
     peak = cash
     drawdown = 0.
-    for b in bars:
+    for index, b in enumerate(bars):
+        if index < warmup:
+            closes.append(b["close"])
+            continue
         # Signal uses only completed prior bars; fill at next open.
         if len(closes) >= window:
             long = closes[-1] > sum(closes[-window:]) / window
