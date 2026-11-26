@@ -49,3 +49,16 @@ The report identifies both inputs by SHA-256. Supply the provider and dataset ve
 by a requested timestamp. The optional XNYS exporter uses the pinned `exchange-calendars` release.
 Compare its schedule with exchange notices for ad hoc interruptions and use the appropriate
 calendar for the dataset. Historical provider transport remains pending.
+
+## Options expiration payoff
+
+The manual options lab is for European-style expiration scenarios on underlyings with
+nonnegative prices and one common contract multiplier. A signed contract quantity determines
+premium and intrinsic cash flows. Entry fees apply to each contract. The payoff uses its
+piecewise linear shape to find extrema and breakevens across the entire price domain, including
+the high-price tail. JSON decimals are serialized as strings.
+
+Use this view for single-expiry structures such as verticals, butterflies and iron condors.
+It excludes early exercise and assignment, exercise fees, margin, stock legs, contract-specific
+deliverables and intraday valuation. Ratio diagonals and earnings volatility require
+multi-expiry pricing, point-in-time quotes and volatility scenarios.

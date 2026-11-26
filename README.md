@@ -42,3 +42,10 @@ python -m exchange_sessions 2026-11-01 2026-11-30 > sessions.csv
 
 The Streamlit prototype also offers **ORB replay** for equities. See the
 [ORB input contract and fill rules](docs/research-foundation.md#opening-range-breakout-replay).
+
+## Options expiration payoff
+
+Open **Options lab** in the browser prototype. Enter a single underlying and shared expiration,
+then add calls or puts with signed quantities, strike prices, and per-unit premiums. The lab
+shows the expiration payoff, bounded or unbounded risk, and breakeven prices. The JSON report
+includes all position inputs and payoff vertices.
