@@ -1,4 +1,4 @@
-# FishingForAlpha
+# FishingForAlphas
 
 Multi-asset quantitative research, strategy discovery, backtesting and execution platform for equities, futures, options and crypto.
 
@@ -10,3 +10,35 @@ Multi-asset quantitative research, strategy discovery, backtesting and execution
 5. Live execution only after explicit approval and risk validation.
 
 Start with a modular Python research engine and browser UI. Evaluate LEAN, VectorBT, QuantLib, CCXT, Kronos and Vibe Trading before adopting dependencies. Label synthetic data, prevent lookahead, include costs, and never imply backtests guarantee future returns.
+
+## Run the research prototype
+
+Use Python 3.12. The CLI and tests use the standard library.
+
+```sh
+python -m unittest -v
+python -m research bars.csv --asset equity --symbol SPY --holdout-start 2025-10-01 --windows 5 10 20
+```
+
+For the browser prototype, run `pip install -r requirements.txt` and `streamlit run app.py`.
+Use a CSV with `date,open,close`, ascending unique dates, and completed bars. Intraday timestamps
+require a UTC offset. Pick the cutoff and window grid before examining holdout performance.
+
+See [research semantics](docs/research-foundation.md) and [architecture and progress](docs/architecture.md).
+
+## Replay an opening range breakout
+
+```sh
+python -m orb bars.csv sessions.csv --symbol SPY --source "vendor dataset version" \
+  --interval-minutes 5 --range-minutes 15
+```
+
+Generate a regular-session NYSE schedule when your data uses that calendar.
+
+```sh
+python -m pip install -r requirements-calendar.txt
+python -m exchange_sessions 2026-11-01 2026-11-30 > sessions.csv
+```
+
+The Streamlit prototype also offers **ORB replay** for equities. See the
+[ORB input contract and fill rules](docs/research-foundation.md#opening-range-breakout-replay).
