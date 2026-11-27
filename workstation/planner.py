@@ -8,6 +8,7 @@ from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from workstation.event_study import crypto_event_study
 from workstation.workflows import (
     analyze_chain, analyze_earnings, analyze_scenario, crypto_holdout, expiration_payoff, theta_orb,
 )
@@ -33,13 +34,15 @@ def compare_values(args):
 
 
 def tools_for(sample_path, attachments):
+    def attachment(filename):
+        if filename not in attachments:
+            raise ValueError(f"No attached CSV matches {filename!r}.")
+        return attachments[filename]
+
     def with_files(function, args, names):
         inputs = dict(args)
         for name in names:
-            filename = inputs[name]
-            if filename not in attachments:
-                raise ValueError(f"No attached CSV matches {filename!r}.")
-            inputs[name] = attachments[filename]
+            inputs[name] = attachment(inputs[name])
         return function(inputs)
 
     catalog = {
@@ -50,6 +53,10 @@ def tools_for(sample_path, attachments):
             {"symbol": "string", "start": "date", "end": "date", "holdout_start": "date",
              "windows": "integers", "fee_bps": "number"},
             lambda args: (args, crypto_holdout(args))),
+        "crypto_event_study": Tool("crypto_event", "Measure Coinbase USD spot open-to-open returns after external event publications. Attach an events CSV with an offset-aware available_at column. End date is exclusive.",
+            {"symbol": "string", "start": "date", "end": "date", "holding_days": "integer",
+             "events_csv": "string", "event_source": "string"},
+            lambda args: crypto_event_study(args, attachment(args["events_csv"]).encode())),
         "expiration_payoff": Tool("payoff", "Single expiration payoff. Each leg is [call or put, signed integer quantity, decimal strike string, decimal premium string].",
             {"legs": "rows", "multiplier": "integer", "fee_per_contract": "string", "illustrative": "boolean"},
             lambda args: (args, expiration_payoff(args))),

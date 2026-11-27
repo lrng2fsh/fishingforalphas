@@ -19,7 +19,8 @@ function drawChart(points, kind, trades) {
   const chart = byId('chart');
   chart.replaceChildren();
   const isOrb = kind === 'orb';
-  const timed = isOrb || kind === 'holdout';
+  const percent = kind === 'crypto_event';
+  const timed = isOrb || kind === 'holdout' || percent;
   const dateLabel = value => new Date(value).toISOString().slice(0, 10);
   const xValues = points.map(([x]) => timed ? Date.parse(x) : Number(x));
   const yValues = points.map(([, y]) => Number(y));
@@ -66,7 +67,7 @@ function drawChart(points, kind, trades) {
     cursor.setAttribute('cx', xPos(xValues[index]));
     cursor.setAttribute('cy', yPos(yValues[index]));
     byId('point').textContent = (isOrb ? exchangeTime.format(Date.parse(x)) + ' ET' :
-      (timed ? dateLabel(x) + ' UTC' : (kind === 'exposure' ? 'Strike ' : 'Spot ') + dollars.format(x))) + ' · ' + dollars.format(y);
+      (timed ? dateLabel(x) + ' UTC' : (kind === 'exposure' ? 'Strike ' : 'Spot ') + dollars.format(x))) + ' · ' + (percent ? decimal.format(y) + '%' : dollars.format(y));
   };
   inspect.oninput();
 }
@@ -177,6 +178,7 @@ function renderResult(run, step) {
   const scenario = plan.kind === 'scenario';
   const earnings = plan.kind === 'earnings';
   const comparison = plan.kind === 'comparison';
+  const eventStudy = plan.kind === 'crypto_event';
   byId('result-title').textContent = result.title;
   byId('coverage').textContent = orb ?
     result.coverage.date + ' · ' + result.coverage.regular_minutes + ' one-minute bars · New York time' :
@@ -188,7 +190,9 @@ function renderResult(run, step) {
   }
   if (earnings) byId('coverage').textContent = plan.iv_series + ' · ' + plan.iv_source;
   if (comparison) byId('coverage').textContent = '';
-  byId('result-chart').hidden = earnings || comparison;
+  if (eventStudy) byId('coverage').textContent = result.coverage.start + ' to ' +
+    result.coverage.end_exclusive + ' (exclusive) · ' + result.coverage.days + ' UTC daily bars · Coinbase Exchange';
+  byId('result-chart').hidden = earnings || comparison || (eventStudy && !result.chart.length);
   byId('earnings-observations').hidden = !earnings;
   if (scenario) byId('coverage').textContent = plan.valuation_date + ' · Spot ' + dollars.format(plan.spot);
   byId('trades').hidden = !orb;
@@ -223,6 +227,13 @@ function renderResult(run, step) {
       decimal.format(e.median_iv_change_points)],
     ['IV increased', e.fraction_iv_increased === null ? 'Unavailable' :
       (100 * e.fraction_iv_increased).toFixed(1) + '%']
+  ] : eventStudy ? [
+    ...[['Event', e.events], ['Baseline', e.baseline]].flatMap(([label, group]) => [
+      [label + ' entry dates', group.count],
+      [label + ' mean return', group.mean === null ? 'Unavailable' : decimal.format(group.mean * 100) + '%'],
+      [label + ' return standard deviation', group.sample_stddev === null ? 'Unavailable' :
+        decimal.format(group.sample_stddev * 100) + '%']
+    ]), ['Publications outside usable coverage', e.unmeasured_publications]
   ] : comparison ? [
     [e.left_label, decimal.format(e.left)], [e.right_label, decimal.format(e.right)],
     ['Change', decimal.format(e.change)]
@@ -237,6 +248,7 @@ function renderResult(run, step) {
   }));
   byId('chart-title').textContent = orb ? 'Minute closes by bar start · USD (markers show simulated fills)' :
     (holdout ? 'Holdout equity by candle start · USD' : 'Expiration P/L by underlying price · USD');
+  if (eventStudy) byId('chart-title').textContent = 'Event return by UTC entry date · %';
   if (scenario) byId('chart-title').textContent = 'Modeled P/L by underlying price · USD';
   const series = byId('exposure-series');
   series.hidden = byId('exposure-series-label').hidden = !exposure;
@@ -249,7 +261,7 @@ function renderResult(run, step) {
       drawChart(e.strike_exposures.map(row => [row.strike, row[series.value]]), plan.kind, []);
     };
     series.onchange();
-  } else if (!comparison) {
+  } else if (!comparison && (!eventStudy || result.chart.length)) {
     drawChart(result.chart, plan.kind, orb ? e.trades : []);
   }
   if (orb) renderTrades(e.trades);
