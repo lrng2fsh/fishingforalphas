@@ -113,6 +113,15 @@
           <input type="range" id="inspect" min="0" value="0">
           <output id="point" for="inspect"></output>
         </figure>
+        <section id="holdout-fees" hidden>
+          <h3>Holdout fee sensitivity</h3>
+          <div class="table-scroll">
+            <table aria-label="Holdout fee sensitivity">
+              <thead><tr><th scope="col">Scenario</th><th scope="col">Fee per side (bps)</th><th scope="col">Return</th><th scope="col">Max drawdown</th></tr></thead>
+              <tbody id="holdout-fee-rows"></tbody>
+            </table>
+          </div>
+        </section>
         <section id="trades" hidden>
           <h3>Simulated trades</h3>
           <div id="trade-table"></div>
