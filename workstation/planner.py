@@ -179,7 +179,11 @@ def run_research(planner, prompt, parent, sample_path, attachments):
     catalog = tools_for(sample_path, attachments)
     previous = None if not parent else {"prompt": parent["prompt"], "plan": parent["plan"]}
     if previous and parent["plan"]["kind"] == "research":
-        previous["resolved_steps"] = [step["plan"] for step in parent["result"]["steps"]]
+        previous["resolved_steps"] = [
+            {"plan": step["plan"], "status": step.get("status", "completed"),
+             **({"error": step["error"]} if "error" in step else {})}
+            for step in parent["result"]["steps"]
+        ]
     proposal = planner.propose({
         "prompt": prompt, "prior_run": previous, "attachments": list(attachments),
         "today_utc": datetime.now(timezone.utc).date().isoformat(),
@@ -211,15 +215,28 @@ def run_research(planner, prompt, parent, sample_path, attachments):
     results = []
     for step in proposal["steps"]:
         tool = catalog[step["tool"]]
-        args = {}
-        for key, value in step["arguments"].items():
-            resolved = resolve(value, results) if isinstance(value, dict) else value
-            validate_value(resolved, tool.fields.get(key, tool.fields.get(key + "?")))
-            args[key] = resolved
-        try:
-            normalized, result = tool.run(args)
-        except (ArithmeticError, TypeError, KeyError) as exc:
-            raise ValueError(f"Invalid inputs for {step['tool']}.") from exc
-        results.append({"tool": step["tool"], "plan": {**normalized, "kind": tool.kind}, "result": result})
+        entry = {"tool": step["tool"], "plan": {"kind": tool.kind}}
+        dependencies = {value["step"] for value in step["arguments"].values()
+                        if isinstance(value, dict)}
+        blocked = sorted(index + 1 for index in dependencies if results[index]["status"] != "completed")
+        if blocked:
+            entry.update(status="blocked", error="Requires a completed result from step(s) " +
+                         ", ".join(map(str, blocked)) + ".")
+        else:
+            try:
+                args = {}
+                for key, value in step["arguments"].items():
+                    resolved = resolve(value, results) if isinstance(value, dict) else value
+                    validate_value(resolved, tool.fields.get(key, tool.fields.get(key + "?")))
+                    args[key] = resolved
+                normalized, result = tool.run(args)
+                entry.update(status="completed", plan={**normalized, "kind": tool.kind}, result=result)
+            except ValueError as exc:
+                entry.update(status="failed", error=str(exc)[:500])
+            except (ArithmeticError, TypeError, KeyError):
+                entry.update(status="failed", error=f"Invalid inputs for {step['tool']}.")
+        results.append(entry)
+    completed = sum(step["status"] == "completed" for step in results)
+    status = "completed" if completed == len(results) else "partial" if completed else "failed"
     return ({"kind": "research", "model": planner.model, "steps": proposal["steps"]},
-            {"title": "Research results", "steps": results})
+            {"title": "Research results", "steps": results, "status": status})
