@@ -140,6 +140,26 @@ byId('download-run').onclick = () => {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
+function renderCandidateValidation(evidence) {
+  const validation = evidence?.candidate_validation;
+  byId('candidate-validation').hidden = !validation;
+  if (!validation) return;
+  const formatPercent = value => (value * 100).toFixed(2) + '%';
+  byId('candidate-verdict').textContent = (validation.passed ? 'Selected candidate passed' :
+    'No candidate passed') + ' · Holdout return versus buy and hold: ' +
+    (validation.excess_return * 100).toFixed(2) + " percentage points";
+  byId('candidate-reasons').replaceChildren(...validation.reasons.map(reason => item('li', reason)));
+  byId('candidate-objective').textContent = validation.selection_objective + ' ' +
+    validation.candidate_count + ' tested on training data. Only the selected window was evaluated on the holdout.';
+  byId('candidate-scores').replaceChildren(...evidence.training_scores.map(score => {
+    const row = document.createElement('tr');
+    row.append(item('th', score.window + ' days'), item('td', formatPercent(score.return)),
+      item('td', formatPercent(score.max_drawdown)),
+      item('td', score.window === evidence.selected_window ? 'Yes' : '—'));
+    return row;
+  }));
+}
+
 function renderHoldoutFees(rows) {
   byId('holdout-fees').hidden = !rows?.length;
   const labels = {no_fees: 'No fees', requested_fees: 'Requested fees', double_fees: 'Double fees'};
@@ -162,6 +182,7 @@ function renderHoldoutFees(rows) {
 
 function renderResult(run, step) {
   const {result, plan} = step;
+  renderCandidateValidation(plan?.kind === 'holdout' ? result?.evidence : null);
   renderHoldoutFees(plan?.kind === 'holdout' ? result?.evidence.holdout_fee_sensitivity : null);
   byId('metrics').hidden = !result;
   if (!result) {

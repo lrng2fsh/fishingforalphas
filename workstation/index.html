@@ -113,6 +113,18 @@
           <input type="range" id="inspect" min="0" value="0">
           <output id="point" for="inspect"></output>
         </figure>
+        <section id="candidate-validation" hidden>
+          <h3>Candidate validation</h3>
+          <p id="candidate-verdict"></p>
+          <ul id="candidate-reasons"></ul>
+          <p id="candidate-objective"></p>
+          <div class="table-scroll">
+            <table aria-label="Training candidate scores">
+              <thead><tr><th>Window</th><th>Training return</th><th>Training drawdown</th><th>Selected</th></tr></thead>
+              <tbody id="candidate-scores"></tbody>
+            </table>
+          </div>
+        </section>
         <section id="holdout-fees" hidden>
           <h3>Holdout fee sensitivity</h3>
           <div class="table-scroll">

@@ -142,7 +142,9 @@ run evidence** to export the entire saved run, including all steps and chart dat
 For crypto, try asking how a 5-, 10- and 20-day SMA strategy on SOL-USD from August through
 November 2025 performed against buy-and-hold using October 1 as the holdout cutoff.
 The Coinbase tool supports up to 299 completed UTC daily candles and reports missing
-coverage. The end date is exclusive.
+coverage. The end date is exclusive. The workspace shows all training candidates and screens
+only the selected window on the holdout. The rule passes this screen if it has a
+simulated fill and outperforms buy and hold after modeled fees.
 
 For a cross-source event study, attach an events CSV with an `available_at` column
 containing offset-aware publication timestamps. Ask for SOL-USD returns after those

@@ -33,3 +33,38 @@ class CoinbaseWorkflowTests(TestCase):
                    return_value=BytesIO(json.dumps(self.candles[1:]).encode())):
             with self.assertRaisesRegex(ValueError, "missing 1 UTC days, starting 2025-08-01"):
                 crypto_holdout(self.plan)
+
+    def test_candidate_validation_uses_only_training_winner(self):
+        with patch("workstation.coinbase.urlopen",
+                   return_value=BytesIO(json.dumps(self.candles).encode())):
+            evidence = crypto_holdout(self.plan)["evidence"]
+        summary = evidence["candidate_validation"]
+        self.assertEqual(summary["candidate_count"], 3)
+        self.assertEqual(summary["holdout_candidates_evaluated"], 1)
+        self.assertAlmostEqual(summary["excess_return"], 0)
+        self.assertFalse(summary["passed"])
+        self.assertIn("did not outperform", summary["reasons"][0])
+
+        candles = [row[:] for row in self.candles]
+        for index, row in enumerate(candles[24:], start=24):
+            price = 124 - 5 * (index - 24)
+            row[1:5] = [price - 1, price + 1, price, price]
+        with patch("workstation.coinbase.urlopen",
+                   return_value=BytesIO(json.dumps(candles).encode())):
+            changed = crypto_holdout(self.plan)["evidence"]
+        self.assertEqual(changed["training_scores"], evidence["training_scores"])
+        self.assertEqual(changed["selected_window"], evidence["selected_window"])
+        self.assertTrue(changed["candidate_validation"]["passed"])
+        self.assertGreater(changed["candidate_validation"]["excess_return"], 0)
+
+    def test_candidate_without_fills_does_not_pass_on_cash_return(self):
+        candles = [row[:] for row in self.candles]
+        for index, row in enumerate(candles):
+            price = 200 - index
+            row[1:5] = [price - 1, price + 1, price, price]
+        with patch("workstation.coinbase.urlopen",
+                   return_value=BytesIO(json.dumps(candles).encode())):
+            result = crypto_holdout(self.plan)["evidence"]["candidate_validation"]
+        self.assertGreater(result["excess_return"], 0)
+        self.assertFalse(result["passed"])
+        self.assertIn("no holdout fills", result["reasons"][0])

@@ -4,6 +4,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from io import StringIO
+from math import isfinite
 from zoneinfo import ZoneInfo
 
 from earnings_research import run_study as run_earnings_study
@@ -66,16 +67,34 @@ def crypto_holdout(plan):
     cutoff = parse_timestamp(plan["holdout_start"])
     holdout_bars = [bar for bar in load_csv(payload) if bar.timestamp >= cutoff]
     rate = plan["fee_bps"] / 10000
-    evidence["holdout_buy_and_hold_return"] = (
-        holdout_bars[-1].close / holdout_bars[0].open / (1 + rate) - 1
-    )
+    cash = evidence["initial_cash"]
+    benchmark_units = cash / holdout_bars[0].open / (1 + rate)
+    evidence["holdout_buy_and_hold_return"] = benchmark_units * holdout_bars[-1].close / cash - 1
+    selected = evidence["holdout"]
+    excess = selected["return"] - evidence["holdout_buy_and_hold_return"]
+    if not isfinite(excess):
+        raise ValueError("Benchmark comparison exceeds the supported numeric range.")
+    reasons = []
+    if not selected["trades"]:
+        reasons.append("The selected candidate generated no holdout fills.")
+    if excess <= 0:
+        reasons.append("The selected candidate did not outperform buy and hold after modeled fees.")
+    evidence["candidate_validation"] = {
+        "selection_objective": "Highest training return, with shorter window as the tie-breaker.",
+        "candidate_count": len(evidence["training_scores"]),
+        "holdout_candidates_evaluated": 1,
+        "excess_return": excess,
+        "passed": not reasons,
+        "reasons": reasons,
+    }
     return {"title": f"{plan['symbol']} · chronological SMA holdout", "source": source,
             "coverage": {"start": plan["start"], "end_exclusive": plan["end"],
                          "days": (end - start).days, "timezone": "UTC"},
             "evidence": evidence,
             "chart": [[point["date"], point["equity"]] for point in evidence["holdout"]["equity"]],
             "notes": ["Daily Coinbase Exchange USD spot candles. The end date is exclusive.",
-                      "The SMA window is selected by training return before the holdout date.",
+                      "The SMA window is selected by training return before the holdout date. Other candidates are not scored on the holdout.",
+                      "The selected rule passes this screen only if it trades and beats buy and hold after modeled fees.",
                       "Saved fee sensitivity compares zero, requested and doubled fees on the same selected window.",
                       "Prior daily close signals use next daily open proxies, with modeled fees.",
                       "Long only with fractional sizing, no spread or impact model.",
