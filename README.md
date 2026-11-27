@@ -144,7 +144,9 @@ To replay a long-only equity ORB across multiple historical sessions, attach a b
 (`opens_at,closes_at`). Use timestamps with UTC offsets. For example, ask to compare
 15- and 30-minute opening ranges on SPY using `bars.csv` and `sessions.csv`, five-minute
 bars, 5 bps per side and the dataset's source label. The workstation saves the
-session-end equity curve, simulated fills and hashes of both inputs.
+session-end equity curve, simulated fills and hashes of both inputs. Use the
+**Replay a historical opening range breakout** form to run one opening range
+directly without configuring a planner model.
 
 For crypto, try asking how a 5-, 10- and 20-day SMA strategy on SOL-USD from August through
 November 2025 performed against buy-and-hold using October 1 as the holdout cutoff.
