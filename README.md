@@ -144,6 +144,14 @@ November 2025 performed against buy-and-hold using October 1 as the holdout cuto
 The Coinbase tool supports up to 299 completed UTC daily candles and reports missing
 coverage. The end date is exclusive.
 
+For a cross-source event study, attach an events CSV with an `available_at` column
+containing offset-aware publication timestamps. Ask for SOL-USD returns after those
+publications, name the event source, and give a Coinbase candle date window and a holding
+period in days. The study measures from the first UTC daily open strictly after publication
+to the open after the holding period. Compare event returns with other eligible entry dates,
+inspect skipped events in the saved evidence, and retain the original CSV to reproduce the
+run. Returns exclude trading costs and holding windows can overlap.
+
 Manual analysis forms remain available when a model is unconfigured. The model can
 also use the chain and earnings engines when the corresponding CSVs are attached to
 the research prompt. Available sources and tools determine which requests can run.
