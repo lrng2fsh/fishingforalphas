@@ -117,26 +117,37 @@ function renderEarnings(observations) {
 function select(run) {
   current = run;
   byId('result').hidden = false;
-  const {result, plan} = run;
+  const steps = run.plan.kind === 'research' ? run.result.steps : [run];
+  const picker = byId('research-step');
+  picker.hidden = byId('step-label').hidden = run.plan.kind !== 'research';
+  picker.replaceChildren(...steps.map((step, index) => item('option', (index + 1) + '. ' + step.result.title)));
+  picker.onchange = () => renderResult(run, steps[picker.selectedIndex]);
+  picker.onchange();
+  renderHistory();
+}
+
+function renderResult(run, step) {
+  const {result, plan} = step;
   const orb = plan.kind === 'orb';
   const holdout = plan.kind === 'holdout';
   const exposure = plan.kind === 'exposure';
   const scenario = plan.kind === 'scenario';
   const earnings = plan.kind === 'earnings';
+  const comparison = plan.kind === 'comparison';
   byId('result-title').textContent = result.title;
   byId('coverage').textContent = orb ?
     result.coverage.date + ' · ' + result.coverage.regular_minutes + ' one-minute bars · New York time' :
     (holdout ? result.coverage.start + ' to ' + result.coverage.end_exclusive + ' (exclusive) · ' +
-      result.coverage.days + ' daily bars · Coinbase Exchange' : (result.title.startsWith('Example') ? 'Illustrative scenario · USD' : 'User-supplied premiums · USD'));
+      result.coverage.days + ' daily bars · Coinbase Exchange' : (plan.illustrative === true || result.title.startsWith('Example') ? 'Illustrative scenario · USD' : 'User-supplied premiums · USD'));
   if (exposure) {
     byId('coverage').textContent = result.evidence.as_of + ' · ' +
       result.evidence.contract_count + ' contracts · ' + result.evidence.source;
   }
   if (earnings) byId('coverage').textContent = plan.iv_series + ' · ' + plan.iv_source;
-  byId('result-chart').hidden = earnings;
+  if (comparison) byId('coverage').textContent = '';
+  byId('result-chart').hidden = earnings || comparison;
   byId('earnings-observations').hidden = !earnings;
   if (scenario) byId('coverage').textContent = plan.valuation_date + ' · Spot ' + dollars.format(plan.spot);
-  byId('follow-up').hidden = !orb;
   byId('trades').hidden = !orb;
   const e = result.evidence;
   const metrics = orb ? [
@@ -169,6 +180,9 @@ function select(run) {
       decimal.format(e.median_iv_change_points)],
     ['IV increased', e.fraction_iv_increased === null ? 'Unavailable' :
       (100 * e.fraction_iv_increased).toFixed(1) + '%']
+  ] : comparison ? [
+    [e.left_label, decimal.format(e.left)], [e.right_label, decimal.format(e.right)],
+    ['Change', decimal.format(e.change)]
   ] : [['Entry cash flow', dollars.format(e.entry_cash_flow)],
        ['Maximum P/L', e.maximum_pnl === null ? 'Unbounded' : dollars.format(e.maximum_pnl)],
        ['Minimum P/L', e.minimum_pnl === null ? 'Unbounded' : dollars.format(e.minimum_pnl)],
@@ -192,14 +206,14 @@ function select(run) {
       drawChart(e.strike_exposures.map(row => [row.strike, row[series.value]]), plan.kind, []);
     };
     series.onchange();
-  } else {
+  } else if (!comparison) {
     drawChart(result.chart, plan.kind, orb ? e.trades : []);
   }
   if (orb) renderTrades(e.trades);
   byId('notes').replaceChildren(...result.notes.map(note => item('li', note)));
   const {chart, ...evidence} = result;
-  byId('evidence').textContent = JSON.stringify({...run, result: evidence}, null, 2);
-  renderHistory();
+  byId('evidence').textContent = JSON.stringify({run_id: run.id, parent_id: run.parent_id,
+    plan: run.plan, step: plan, result: evidence}, null, 2);
 }
 
 function renderHistory() {
@@ -213,13 +227,6 @@ function renderHistory() {
     return entry;
   }));
 }
-
-document.querySelectorAll('[data-prompt]').forEach(button => {
-  button.onclick = () => {
-    byId('prompt').value = button.dataset.prompt;
-    byId('prompt').focus();
-  };
-});
 
 async function submitRun(event, path, requestBody, onSaved) {
   event.preventDefault();
@@ -247,9 +254,17 @@ async function submitRun(event, path, requestBody, onSaved) {
   }
 }
 
-byId('composer').onsubmit = event => submitRun(event, '/runs', () => ({
-  prompt: byId('prompt').value, parent_id: current?.id
-}), () => { byId('prompt').value = ''; });
+byId('composer').onsubmit = event => submitRun(event, '/runs', async () => {
+  const files = [...byId('research-files').files];
+  if (files.length > 6 || files.reduce((sum, file) => sum + file.size, 0) > 1024 * 1024) {
+    throw new Error('Attach up to six CSVs with a combined size of at most 1 MiB.');
+  }
+  if (new Set(files.map(file => file.name)).size !== files.length) {
+    throw new Error('Each attachment needs a unique filename.');
+  }
+  return {prompt: byId('prompt').value, parent_id: current?.id,
+    attachments: Object.fromEntries(await Promise.all(files.map(async file => [file.name, await file.text()])))};
+}, () => { byId('prompt').value = ''; });
 
 byId('chain-form').onsubmit = event => {
   const form = new FormData(event.currentTarget);

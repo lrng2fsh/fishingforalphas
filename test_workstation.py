@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest import TestCase
+from unittest.mock import Mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -37,7 +38,25 @@ class WorkstationTests(TestCase):
             db = Path(directory) / "runs.sqlite"
             theta = Path(directory) / "ohlc.csv"
             theta.write_bytes(sample(391))
-            with Workstation(0, db, theta) as server:
+            planner = Mock(model="fixture-model")
+            planner.propose.side_effect = [
+                {"steps": [{"tool": "theta_orb", "arguments": {"range_minutes": 15, "fee_bps": 5}}]},
+                {"steps": [
+                    {"tool": "theta_orb", "arguments": {"range_minutes": 15, "fee_bps": 5}},
+                    {"tool": "theta_orb", "arguments": {"range_minutes": 30, "fee_bps": 5}},
+                    {"tool": "compare_values", "arguments": {
+                        "metric": "Ending cash", "left_label": "15 minutes", "right_label": "30 minutes",
+                        "left": {"step": 0, "path": ["evidence", "ending_cash"]},
+                        "right": {"step": 1, "path": ["evidence", "ending_cash"]}}}]},
+                {"steps": [{"tool": "expiration_payoff", "arguments": {
+                    "legs": [["call", 1, "100", "4"], ["call", -1, "110", "1.50"]],
+                    "multiplier": 100, "fee_per_contract": "0.65", "illustrative": True}}]},
+                {"steps": [{"tool": "expiration_payoff", "arguments": {
+                    "legs": [["put", 1, "100", "2"]], "multiplier": 100,
+                    "fee_per_contract": "0.65", "illustrative": False}}]},
+                {"steps": [{"tool": "unregistered", "arguments": {}}]},
+            ]
+            with Workstation(0, db, theta, planner) as server:
                 thread = Thread(target=server.serve_forever)
                 thread.start()
                 self.addCleanup(thread.join)
@@ -59,7 +78,7 @@ class WorkstationTests(TestCase):
                     with urlopen(origin, timeout=3) as response:
                         self.assertIn(b"Research workstation", response.read())
                     initial = post("Replay the ThetaData sample with a 15-minute ORB")
-                    follow_up = post("Use a 30-minute range", initial["id"])
+                    follow_up = post("How does that compare with waiting half an hour?", initial["id"])
                     options = post("Show an example options payoff", follow_up["id"])
                     custom = post("Payoff: buy 1 put 100 at 2")
                     exposure = request_run("/runs/exposure", {
@@ -85,13 +104,15 @@ class WorkstationTests(TestCase):
                 finally:
                     server.shutdown()
 
-            self.assertEqual(initial["result"]["coverage"]["regular_minutes"], 390)
-            self.assertEqual(initial["result"]["evidence"]["trades"][0]["entry_price"], 102)
-            self.assertEqual(follow_up["changes"], {"range_minutes": 30})
+            self.assertEqual(initial["result"]["steps"][0]["result"]["coverage"]["regular_minutes"], 390)
+            self.assertEqual(initial["result"]["steps"][0]["result"]["evidence"]["trades"][0]["entry_price"], 102)
+            self.assertEqual(follow_up["result"]["steps"][1]["plan"]["range_minutes"], 30)
+            self.assertGreater(follow_up["result"]["steps"][2]["result"]["evidence"]["change"], 0)
+            self.assertEqual(planner.propose.call_args_list[1].args[0]["prior_run"]["plan"], initial["plan"])
             self.assertEqual(follow_up["parent_id"], initial["id"])
-            self.assertEqual(follow_up["result"]["evidence"]["trades"], [])
-            self.assertEqual(options["result"]["evidence"]["maximum_pnl"], "748.70")
-            self.assertEqual(custom["result"]["evidence"]["minimum_pnl"], "-200.65")
+            self.assertEqual(follow_up["result"]["steps"][1]["result"]["evidence"]["trades"], [])
+            self.assertEqual(options["result"]["steps"][0]["result"]["evidence"]["maximum_pnl"], "748.70")
+            self.assertEqual(custom["result"]["steps"][0]["result"]["evidence"]["minimum_pnl"], "-200.65")
             self.assertEqual(exposure["result"]["evidence"]["contract_count"], 2)
             self.assertTrue(exposure["result"]["evidence"]["within_convergence_threshold"])
             self.assertNotIn("chain_csv", exposure["plan"])

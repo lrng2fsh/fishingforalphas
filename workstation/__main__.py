@@ -10,7 +10,8 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
-from workstation.workflows import analyze_chain, analyze_earnings, analyze_scenario, execute, parse_prompt
+from workstation.planner import ModelPlanner, run_research
+from workstation.workflows import analyze_chain, analyze_earnings, analyze_scenario
 
 ASSETS = {"/": ("index.html", "text/html"), "/ui.css": ("ui.css", "text/css"),
           "/ui.js": ("ui.js", "text/javascript")}
@@ -52,9 +53,10 @@ class Runs:
 
 
 class Workstation(ThreadingHTTPServer):
-    def __init__(self, port, db_path, sample_path):
+    def __init__(self, port, db_path, sample_path, planner=None):
         self.runs = Runs(db_path)
         self.sample_path = sample_path
+        self.planner = planner
         super().__init__(("127.0.0.1", port), Handler)
 
 
@@ -96,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
             self.error(404, "Page not found.")
             return
         exposure = self.path == "/runs/exposure"
-        limit = MAX_CHAIN_REQUEST if exposure or self.path == "/runs/earnings" else MAX_REQUEST
+        limit = MAX_REQUEST if self.path == "/runs/scenario" else MAX_CHAIN_REQUEST
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get_content_type() != "application/json" or
                 self.headers.get("Transfer-Encoding") is not None or len(lengths) != 1 or
@@ -118,20 +120,22 @@ class Handler(BaseHTTPRequestHandler):
                 plan, result = analyze_scenario(body)
                 prompt, parent_id, previous = "Multi-expiry options scenario", None, {}
             else:
-                if not isinstance(body, dict) or body.keys() - {"prompt", "parent_id"}:
+                if not isinstance(body, dict) or body.keys() - {"prompt", "parent_id", "attachments"}:
                     raise ValueError("Expected a prompt and optional parent run ID.")
                 prompt, parent_id = body.get("prompt"), body.get("parent_id")
-                if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 300:
-                    raise ValueError("Enter a prompt of up to 300 characters.")
+                if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
+                    raise ValueError("Enter a prompt of up to 4,000 characters.")
                 if parent_id is not None and (not isinstance(parent_id, str) or len(parent_id) != 32):
                     raise ValueError("Invalid parent run ID.")
                 parent = self.server.runs.get(parent_id) if parent_id else None
                 previous = parent["plan"] if parent else {}
-                plan = parse_prompt(prompt, previous or None)
-                result = execute(plan, self.server.sample_path)
-                if parent and plan["kind"] == previous["kind"] == "orb":
-                    if result["raw_sha256"] != parent["result"]["raw_sha256"]:
-                        raise ValueError("The sample changed since this run. Start a new replay.")
+                attachments = body.get("attachments", {})
+                if (not isinstance(attachments, dict) or len(attachments) > 6
+                        or any(not 1 <= len(name) <= 200 or not isinstance(value, str)
+                               or value.count("\n") > 12000 for name, value in attachments.items())):
+                    raise ValueError("Attach up to six CSVs with at most 12,000 rows each.")
+                plan, result = run_research(self.server.planner, prompt.strip(), parent,
+                                            self.server.sample_path, attachments)
             run = {"id": uuid4().hex, "created_at": datetime.now(timezone.utc).isoformat(),
                    "prompt": prompt.strip(), "parent_id": parent_id, "plan": plan,
                    "changes": {key: value for key, value in plan.items()
@@ -154,7 +158,7 @@ def main():
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--theta-sample", type=Path)
     args = parser.parse_args()
-    with Workstation(args.port, args.db, args.theta_sample) as server:
+    with Workstation(args.port, args.db, args.theta_sample, ModelPlanner.from_environment()) as server:
         print(f"http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

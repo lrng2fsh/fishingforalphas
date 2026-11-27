@@ -119,28 +119,32 @@ The expected input is the extracted stock minute OHLC file. The workspace assume
 exchange-local bar open timestamps and bar-close availability. It replays one complete
 regular session. The sample does not identify its ticker in the CSV.
 
-- **Replay the ThetaData sample with a 15-minute ORB** displays observed closes, simulated
-  fills, coverage, costs and assumptions.
-- **Use a 30-minute range** or **Double fees** changes the selected replay and saves a new
-  run with the parent ID and changed inputs. A changed sample hash requires a fresh replay.
-- **Show an example options payoff** shows an interactive single-expiry call spread with
-  illustrative legs and commissions. This workflow can run without the sample file.
+Configure the model before starting the workstation:
 
-The latest 30 completed runs appear in the sidebar and survive restarts. Run evidence
-records the raw sample hash, normalized input hashes, plan and output. To reproduce a
-replay, retain the original vendor file and the code revision. Vendor data is supplied
-locally by the operator.
+- Set `FFA_PLANNER_MODEL` to a model available at your provider.
+- Set `FFA_PLANNER_API_KEY` if the endpoint requires authentication.
+- Set `FFA_PLANNER_URL` to the full Chat Completions endpoint for a compatible hosted
+  or local provider. It defaults to OpenAI. Local HTTP endpoints must use loopback.
 
-The workstation currently uses a bounded prompt parser and a local single-user workflow.
-General model-assisted planning, additional data providers, and customer release gates
-are tracked in [the product specification](PRODUCT_SPEC.md).
+The model receives the prompt, tool catalog, attachment filenames and relevant prior
+run context. Raw CSV contents are processed locally. Use a local model if the prompt
+or filenames contain sensitive information.
 
-Use **SOL holdout** to run a daily spot crypto study from Coinbase Exchange. To change
-the pair or dates, enter a prompt such as
-`Test SOL-USD from 2025-08-01 to 2025-12-01 with holdout from 2025-10-01`.
-The workflow requires network access and up to 299 completed UTC daily candles.
-It reports coverage gaps, chooses among 5-, 10- and 20-day SMA rules using training data,
-and displays holdout equity and buy-and-hold comparison. The end date is exclusive.
+Ask a research question in your own words. For example, ask to compare 15- and 30-minute
+opening ranges on the configured ThetaData sample after 5 basis points of fees per side.
+The planner can compose up to six tool calls and pass results from earlier steps into
+later calculations. The result selector shows each step. The latest 30 completed runs
+survive restarts, with the proposed plan, resolved arguments, results and source hashes.
+A follow-up gets context from the selected prior research run.
+
+For crypto, try asking how a 5-, 10- and 20-day SMA strategy on SOL-USD from August through
+November 2025 performed against buy-and-hold using October 1 as the holdout cutoff.
+The Coinbase tool supports up to 299 completed UTC daily candles and reports missing
+coverage. The end date is exclusive.
+
+Manual analysis forms remain available when a model is unconfigured. The model can
+also use the chain and earnings engines when the corresponding CSVs are attached to
+the research prompt. Available sources and tools determine which requests can run.
 
 Open **Analyze an options chain CSV** to inspect timestamp-filtered gamma, vanna, charm,
 delta and open-interest-weighted centroids by strike. The form requires a named source
@@ -150,7 +154,7 @@ Retain the CSV separately to reproduce the result.
 
 Enter a custom single-expiration position in the prompt, for example
 `Payoff: buy 1 call 100 at 4, sell 1 call 110 at 1.50`.
-The prompt assumes USD, standard 100-share contracts and $0.65 entry commission per contract.
+For a reproducible comparison, specify the multiplier and entry commission explicitly.
 
 Open **Model a multi-expiry position** to enter dated legs, volatility and an optional
 parallel IV shift. The workstation shows a spot-sensitivity curve, position value and
