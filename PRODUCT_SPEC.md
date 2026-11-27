@@ -187,6 +187,33 @@ and verified research outcomes provide the initial learning mechanism.
   and surface any relevant backtest findings. Verify that a later correction is used and
   another tenant cannot retrieve the record.
 
+## Strategy portfolios
+
+Users can create and name private strategy portfolios and add a strategy directly from
+its research workspace or through a request such as “Add this to my earnings portfolio.”
+Use the strategy and run currently in view. Ask for the destination or strategy only
+when the request is ambiguous. Saving a strategy is a research action. Funding,
+paper deployment, and live deployment require their respective explicit authorization.
+
+- Pin the strategy version and link the supporting backtests or studies, trade and fill
+  records, model and data provenance, assumptions, source citations, results, and known
+  limitations. Save the workspace composition and relevant view state, including graphs,
+  comparisons, filters, and scenario inputs, so users can reopen the interactive evidence.
+  Keep date coverage and validation status visible and preserve the run as originally reviewed.
+- Allow adding notes and rationale, organizing strategies into named portfolios, removing
+  entries, and adding updated evidence or strategy versions. Keep the original version and
+  evidence available for comparison. Reopening a saved workspace restores the saved results
+  and permits conversational follow-ups. New analysis produces a new linked run.
+- Show a portfolio-level view of the saved strategies and their research or deployment
+  status. When users supply allocations and compatible return histories exist, support
+  aggregate exposures, concentration, drawdown and correlation with explicit date alignment
+  and coverage. Surface gaps where combined metrics cannot be calculated reliably.
+- Apply access and data-use controls to saved evidence and exports. Maintain durable
+  references and handle missing or revoked artifacts with a clear status in the saved view.
+- Verify that a user can add a researched strategy, reopen it from the portfolio in a new
+  session, see the same graph, backtest and assumptions, and run a follow-up. Verify that
+  adding a newer run preserves the original evidence and saving never places an order.
+
 ## Acceptance scenarios
 
 | Request | Observable evidence |
