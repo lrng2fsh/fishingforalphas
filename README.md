@@ -156,3 +156,9 @@ Open **Model a multi-expiry position** to enter dated legs, volatility and an op
 parallel IV shift. The workstation shows a spot-sensitivity curve, position value and
 Greeks. This workflow requires QuantLib from `requirements-api.txt` and models European
 cash-settled contracts through the first expiration.
+
+Open **Study pre-earnings IV expansion** to upload earnings schedules, IV snapshots and
+exchange sessions. Enter the historical source labels, IV definition, entry and exit
+offsets and maximum snapshot age. The study lists measured and skipped events, with
+point-in-time provenance in saved evidence. See the
+[earnings data contract](docs/research-foundation.md#pre-earnings-implied-volatility).

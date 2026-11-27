@@ -9,6 +9,7 @@ from unittest import TestCase
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import test_earnings_research as earnings_fixture
 from test_exposure_research import CUTOFF, HEADER, LATE, chain_row
 from workstation.__main__ import Runs, Workstation
 from workstation.workflows import normalize_theta
@@ -68,6 +69,15 @@ class WorkstationTests(TestCase):
                         chain_row("C1", "call", 100, 10) + chain_row("P1", "put", 102, 5) +
                         chain_row("LATE", "put", 90, 90, oi_at=LATE),
                     })
+                    study = earnings_fixture.EarningsStudyTests
+                    earnings = request_run("/runs/earnings", {
+                        "events_csv": earnings_fixture.EVENTS + study.event,
+                        "iv_csv": earnings_fixture.IV + study.iv,
+                        "sessions_csv": study.schedules.decode(),
+                        "event_source": "generated schedules", "iv_source": "generated IV",
+                        "iv_series": "fixture IV", "entry_sessions": 3, "exit_sessions": 1,
+                        "max_snapshot_age_minutes": 30,
+                    })
                     with self.assertRaises(HTTPError) as failure:
                         post("Backtest NVDA on a different date", initial["id"])
                     self.assertEqual(failure.exception.code, 422)
@@ -85,5 +95,8 @@ class WorkstationTests(TestCase):
             self.assertEqual(exposure["result"]["evidence"]["contract_count"], 2)
             self.assertTrue(exposure["result"]["evidence"]["within_convergence_threshold"])
             self.assertNotIn("chain_csv", exposure["plan"])
+            self.assertEqual(earnings["result"]["evidence"]["coverage"], {"measured": 1})
+            self.assertAlmostEqual(earnings["result"]["evidence"]["median_iv_change_points"], 10)
+            self.assertNotIn("iv_csv", earnings["plan"])
             self.assertEqual([run["id"] for run in Runs(db).list()],
-                             [exposure["id"], custom["id"], options["id"], follow_up["id"], initial["id"]])
+                             [earnings["id"], exposure["id"], custom["id"], options["id"], follow_up["id"], initial["id"]])
