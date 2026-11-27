@@ -214,6 +214,33 @@ paper deployment, and live deployment require their respective explicit authoriz
   session, see the same graph, backtest and assumptions, and run a follow-up. Verify that
   adding a newer run preserves the original evidence and saving never places an order.
 
+## Paper and live trading
+
+Support automated paper trading first and live broker execution after the live release gate
+passes. A user can request deployment from a conversation or a saved strategy portfolio.
+Show the strategy version, account and destination, instruments, allocation, order rules,
+risk limits, and monitoring plan before activation. Authorization is scoped to that
+deployment. Changes to the account, destination, strategy version, or authorized risk
+limits require fresh approval. Paper results and approval carry forward as evidence.
+
+- Use a common order and fill contract for paper and live execution. Paper supports
+  forward testing with simulated fills and can use broker paper accounts where supported.
+  Show fill-model assumptions and distinguish simulated fills from broker-reported fills.
+  Broker adapters declare account, asset, order type, and market-session capabilities.
+- Maintain durable order, fill, position, and cash state. Handle partial fills,
+  cancellations, rejections, disconnects, and ambiguous submissions. Use idempotency and
+  reconciliation against broker state to prevent duplicate orders on retries or restarts.
+  Record the strategy version and decision inputs behind each order.
+- Enforce pre-trade account and instrument permissions, position and order limits, and
+  loss limits outside the AI. Pause new orders when required data is stale or account
+  state is uncertain. Give users controls to pause a strategy and cancel working orders.
+  Closing positions is a separately scoped action. Surface execution health, fills,
+  exceptions, and P/L in the workstation and journal.
+- Before enabling live execution, verify end-to-end paper operation and broker behavior
+  for each supported capability. Test partial fills, duplicate submissions, restart
+  recovery, reconciliation, stale data, risk limits, and emergency controls. Verify
+  that saving a strategy or authorizing paper trading cannot activate live orders.
+
 ## Acceptance scenarios
 
 | Request | Observable evidence |
