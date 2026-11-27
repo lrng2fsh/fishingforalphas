@@ -145,8 +145,22 @@ def theta_orb(plan, sample_path):
                       "Single-session replay is insufficient to judge strategy performance."]}
 
 def analyze_orb_replay(body):
+    fields = {"bars_csv", "sessions_csv", "symbol", "source", "interval_minutes",
+              "range_minutes", "fee_bps"}
+    if not isinstance(body, dict) or body.keys() != fields:
+        raise ValueError("Supply bar and session CSVs, symbol, source, intervals and fees.")
+    for key in ("symbol", "source"):
+        if not isinstance(body[key], str) or not 1 <= len(body[key].strip()) <= 200:
+            raise ValueError(f"Supply a valid {key}.")
+    for key in ("bars_csv", "sessions_csv"):
+        if not isinstance(body[key], str):
+            raise ValueError("Supply the bar and session CSVs as UTF-8 text.")
+    if type(body["fee_bps"]) not in (int, float):
+        raise ValueError("Supply numeric fees per side.")
     bars = body["bars_csv"].encode()
     sessions = body["sessions_csv"].encode()
+    if len(bars) + len(sessions) > 1024 * 1024:
+        raise ValueError("Select CSVs with a combined size of at most 1 MiB.")
     plan = {key: value for key, value in body.items() if key not in ("bars_csv", "sessions_csv")}
     evidence = run_orb(bars, sessions, **plan)
     return plan, {
