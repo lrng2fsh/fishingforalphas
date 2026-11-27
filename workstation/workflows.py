@@ -76,6 +76,7 @@ def crypto_holdout(plan):
             "chart": [[point["date"], point["equity"]] for point in evidence["holdout"]["equity"]],
             "notes": ["Daily Coinbase Exchange USD spot candles. The end date is exclusive.",
                       "The SMA window is selected by training return before the holdout date.",
+                      "Saved fee sensitivity compares zero, requested and doubled fees on the same selected window.",
                       "Prior daily close signals use next daily open proxies, with modeled fees.",
                       "Long only with fractional sizing, no spread or impact model.",
                       "Ending equity marks any open position at the final close.",

@@ -63,8 +63,21 @@ def run_study(payload, instrument, holdout_start, windows, *, cash=10000., fee_b
     winner = max(training, key=lambda score: (score["return"], -score["window"]))
     window = winner["window"]
     # Carry historical closes across the boundary, with a fresh cash account.
-    holdout = backtest(records[split - window:], window, cash=cash, fee_bps=fee_bps,
-                       warmup=window)
+    holdout_records = records[split - window:]
+    holdout = backtest(holdout_records, window, cash=cash, fee_bps=fee_bps, warmup=window)
+    sensitivity = []
+    for scenario, rate in (("no_fees", 0), ("requested_fees", fee_bps), ("double_fees", 2 * fee_bps)):
+        row = {"scenario": scenario, "fee_bps_per_side": rate}
+        try:
+            if rate >= 10000:
+                raise ValueError("Fee must be below 10,000 basis points per side.")
+            result = holdout if rate == fee_bps else backtest(
+                holdout_records, window, cash=cash, fee_bps=rate, warmup=window)
+        except ValueError as exc:
+            row["unavailable"] = str(exc)
+        else:
+            row.update({"return": result["return"], "max_drawdown": result["max_drawdown"]})
+        sensitivity.append(row)
     return {
         "strategy": "close-above-sma-v1",
         "instrument": {"symbol": instrument.symbol, "asset_class": instrument.asset_class.value,
@@ -78,6 +91,7 @@ def run_study(payload, instrument, holdout_start, windows, *, cash=10000., fee_b
         "fee_bps_per_side": fee_bps,
         "training_scores": training,
         "selected_window": window,
+        "holdout_fee_sensitivity": sensitivity,
         "holdout": holdout,
     }
 

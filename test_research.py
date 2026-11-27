@@ -34,6 +34,17 @@ class HoldoutTests(unittest.TestCase):
         self.assertAlmostEqual(holdout["open_units"], 10000 / 20.2)
         self.assertEqual(len(holdout["equity"]), 1)
 
+    def test_fee_sensitivity_freezes_selection_and_reports_unsupported_rate(self):
+        payload = fixture([10, 11, 12, 13, 14, 15, 16])
+        result = run_study(payload, self.instrument, "2025-01-06", [2, 3], fee_bps=100)
+        free, requested, doubled = result["holdout_fee_sensitivity"]
+        self.assertEqual([row["fee_bps_per_side"] for row in (free, requested, doubled)], [0, 100, 200])
+        self.assertEqual(requested["return"], result["holdout"]["return"])
+        self.assertGreater(free["return"], requested["return"])
+        self.assertGreater(requested["return"], doubled["return"])
+        expensive = run_study(payload, self.instrument, "2025-01-06", [2, 3], fee_bps=5000)
+        self.assertIn("unavailable", expensive["holdout_fee_sensitivity"][-1])
+
     def test_ties_prefer_shortest_window(self):
         result = run_study(fixture([10] * 6), self.instrument, "2025-01-06", [4, 2, 2])
         self.assertEqual(result["selected_window"], 2)
