@@ -139,6 +139,13 @@ A follow-up gets context from the selected prior research run. If a step fails, 
 steps still run and dependent steps show which results were unavailable. Use **Download
 run evidence** to export the entire saved run, including all steps and chart data.
 
+To replay a long-only equity ORB across multiple historical sessions, attach a bars CSV
+(`opens_at,closes_at,available_at,open,high,low,close`) and a session schedule CSV
+(`opens_at,closes_at`). Use timestamps with UTC offsets. For example, ask to compare
+15- and 30-minute opening ranges on SPY using `bars.csv` and `sessions.csv`, five-minute
+bars, 5 bps per side and the dataset's source label. The workstation saves the
+session-end equity curve, simulated fills and hashes of both inputs.
+
 For crypto, try asking how a 5-, 10- and 20-day SMA strategy on SOL-USD from August through
 November 2025 performed against buy-and-hold using October 1 as the holdout cutoff.
 The Coinbase tool supports up to 299 completed UTC daily candles and reports missing
