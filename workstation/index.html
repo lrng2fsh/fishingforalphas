@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FishingForAlphas | Research workstation</title>
+  <link rel="stylesheet" href="/ui.css">
+  <script src="/ui.js" defer></script>
+</head>
+<body>
+  <header><span class="brand">FishingForAlphas</span><span class="mode">Local research</span></header>
+  <main>
+    <aside>
+      <h2>Run history</h2>
+      <p id="history-empty">Your completed runs appear here.</p>
+      <ol id="history"></ol>
+    </aside>
+    <section class="workspace" aria-labelledby="title">
+      <h1 id="title">Research workstation</h1>
+      <form id="composer">
+        <label for="prompt">Research prompt</label>
+        <div class="input-row">
+          <input id="prompt" maxlength="300" required placeholder="Replay the ThetaData sample with a 15-minute ORB">
+          <button type="submit">Run research</button>
+        </div>
+        <div class="presets">
+          <button type="button" data-prompt="Replay the ThetaData sample with a 15-minute ORB">ThetaData ORB</button>
+          <button type="button" data-prompt="Show an example options payoff">Options payoff</button>
+          <button type="button" data-prompt="Use a 30-minute range" id="follow-up" hidden>Try a 30-minute range</button>
+        </div>
+      </form>
+      <p id="status" role="status"></p>
+      <article id="result" hidden>
+        <h2 id="result-title"></h2>
+        <p id="coverage"></p>
+        <dl id="metrics"></dl>
+        <figure>
+          <figcaption id="chart-title"></figcaption>
+          <svg id="chart" role="img" aria-labelledby="chart-title" viewBox="0 0 760 260"></svg>
+          <label for="inspect">Inspect chart point</label>
+          <input type="range" id="inspect" min="0" value="0">
+          <output id="point" for="inspect"></output>
+        </figure>
+        <section id="trades" hidden>
+          <h3>Simulated trades</h3>
+          <div id="trade-table"></div>
+        </section>
+        <details open><summary>Assumptions</summary><ul id="notes"></ul></details>
+        <details><summary>Run evidence and inputs</summary><pre id="evidence"></pre></details>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

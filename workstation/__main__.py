@@ -1,0 +1,152 @@
+"""Run the workstation on a loopback-only HTTP server."""
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+from decimal import Decimal
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import logging
+from pathlib import Path
+import sqlite3
+from uuid import uuid4
+
+from workstation.workflows import execute, parse_prompt
+
+ASSETS = {"/": ("index.html", "text/html"), "/ui.css": ("ui.css", "text/css"),
+          "/ui.js": ("ui.js", "text/javascript")}
+MAX_REQUEST = 8192
+
+
+def encode(value):
+    def decimal(obj):
+        if isinstance(obj, Decimal):
+            return str(obj)
+        raise TypeError(f"Unsupported JSON value: {type(obj).__name__}")
+    return json.dumps(value, default=decimal, allow_nan=False).encode()
+
+
+class Runs:
+    def __init__(self, path):
+        self.path = path
+        self.query("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, payload BLOB NOT NULL)")
+
+    def query(self, statement, parameters=()):
+        with closing(sqlite3.connect(self.path)) as connection, connection:
+            return connection.execute(statement, parameters).fetchall()
+
+    def list(self):
+        return [json.loads(row[0]) for row in self.query(
+            "SELECT payload FROM runs ORDER BY rowid DESC LIMIT 30")]
+
+    def get(self, run_id):
+        rows = self.query("SELECT payload FROM runs WHERE id = ?", (run_id,))
+        if not rows:
+            raise ValueError("The referenced run could not be found.")
+        return json.loads(rows[0][0])
+
+    def save(self, run):
+        payload = encode(run)
+        self.query("INSERT INTO runs VALUES (?, ?)", (run["id"], payload))
+        return payload
+
+
+class Workstation(ThreadingHTTPServer):
+    def __init__(self, port, db_path, sample_path):
+        self.runs = Runs(db_path)
+        self.sample_path = sample_path
+        super().__init__(("127.0.0.1", port), Handler)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, status, payload, media_type="application/json"):
+        self.send_response(status)
+        self.send_header("Content-Type", f"{media_type}; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def error(self, status, message):
+        self.reply(status, encode({"error": message}))
+
+    def valid_host(self):
+        return self.headers.get_all("Host") in ([f"127.0.0.1:{self.server.server_port}"],
+                                                [f"localhost:{self.server.server_port}"])
+
+    def do_GET(self):
+        if not self.valid_host():
+            self.error(403, "Use the loopback workstation address.")
+        elif self.path in ASSETS:
+            name, media_type = ASSETS[self.path]
+            self.reply(200, Path(__file__).with_name(name).read_bytes(), media_type)
+        elif self.path == "/runs":
+            self.reply(200, encode(self.server.runs.list()))
+        else:
+            self.error(404, "Page not found.")
+
+    def do_POST(self):
+        if not self.valid_host() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
+            self.error(403, "Run requests must come from the workstation origin.")
+            return
+        if self.path != "/runs":
+            self.error(404, "Page not found.")
+            return
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.headers.get_content_type() != "application/json" or
+                self.headers.get("Transfer-Encoding") is not None or len(lengths) != 1 or
+                len(lengths[0]) > 5 or not lengths[0].isascii() or not lengths[0].isdecimal() or
+                not 0 < int(lengths[0]) <= MAX_REQUEST):
+            self.error(400, "Expected a JSON request of at most 8 KiB.")
+            return
+        self.connection.settimeout(10)
+        try:
+            body = json.loads(self.rfile.read(int(lengths[0])))
+            if not isinstance(body, dict) or body.keys() - {"prompt", "parent_id"}:
+                raise ValueError("Expected a prompt and optional parent run ID.")
+            prompt, parent_id = body.get("prompt"), body.get("parent_id")
+            if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 300:
+                raise ValueError("Enter a prompt of up to 300 characters.")
+            if parent_id is not None and (not isinstance(parent_id, str) or len(parent_id) != 32):
+                raise ValueError("Invalid parent run ID.")
+            parent = self.server.runs.get(parent_id) if parent_id else None
+            previous = parent["plan"] if parent else {}
+            plan = parse_prompt(prompt, previous or None)
+            result = execute(plan, self.server.sample_path)
+            if parent and plan["kind"] == previous["kind"] == "orb":
+                if result["raw_sha256"] != parent["result"]["raw_sha256"]:
+                    raise ValueError("The sample changed since this run. Start a new replay.")
+            run = {"id": uuid4().hex, "created_at": datetime.now(timezone.utc).isoformat(),
+                   "prompt": prompt.strip(), "parent_id": parent_id, "plan": plan,
+                   "changes": {key: value for key, value in plan.items()
+                               if previous.get(key) != value}, "result": result}
+            payload = self.server.runs.save(run)
+        except (ValueError, OverflowError) as exc:
+            self.error(422, str(exc))
+        except TimeoutError:
+            self.error(408, "Request timed out.")
+        except (OSError, sqlite3.Error):
+            logging.exception("Workstation run failed")
+            self.error(500, "Run could not be completed.")
+        else:
+            self.reply(201, payload)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", default=8765, type=int)
+    parser.add_argument("--db", type=Path, required=True)
+    parser.add_argument("--theta-sample", type=Path)
+    args = parser.parse_args()
+    with Workstation(args.port, args.db, args.theta_sample) as server:
+        print(f"http://127.0.0.1:{server.server_port}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()
