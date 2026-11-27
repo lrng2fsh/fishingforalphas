@@ -90,6 +90,34 @@ Protect tenant data and provider credentials, enforce quotas, instrument workloa
 and verify entitlement and recovery behavior before a commercial release. Service
 boundaries follow workload and operational needs.
 
+## Visual design and release criteria
+
+The workstation should feel like a purpose-built research instrument. Use a quiet graphite
+palette, warm off-white text, and one restrained cyan accent for interaction. Reserve red and
+green for financial meaning and pair color with labels or marks. Use clear sans-serif
+typography and tabular figures in charts and tables. Treat this palette as the initial
+direction and refine it against the first working screen.
+
+- Give each answer one clear visual lead. An event study centers on the comparison. A trade
+  replay centers on price and fills. A deployment review centers on the decision and supporting
+  evidence. The conversation and follow-up composer stay available as the layout changes.
+- Use aligned surfaces, fine separators, readable spacing and deliberate information density.
+  Avoid interchangeable card grids, excessive rounding, neon gradients, decorative badges,
+  and filler copy. Use compact tables for exact values, and put provenance and methodology
+  one action away from the chart or result they explain.
+- Build charts with real engine outputs, meaningful axes and units, readable annotations,
+  and clear hover or focus states. Place the requested and actual coverage where it affects
+  interpretation. Give missing data, empty results and running jobs purposeful layouts.
+- Provide a responsive composition. On desktop, show the main chart and relevant supporting
+  evidence together. On phone, stack them in decision order, keep the composer reachable,
+  and contain any horizontal table scrolling within the table. Preserve keyboard focus,
+  contrast, visible controls and useful labels.
+- Review the running UI in a browser on desktop and phone sizes before accepting a milestone.
+  Verify legibility, alignment, overflow, keyboard use, and loading, partial data and error
+  states. Show the first sample with real ThetaData inputs, traceable results, and a working
+  follow-up. Verify that two questions produce materially different evidence layouts before
+  calling the adaptive workspace complete.
+
 ## Acceptance scenarios
 
 | Request | Observable evidence |
