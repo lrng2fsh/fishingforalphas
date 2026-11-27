@@ -167,7 +167,7 @@ function renderResult(run, step) {
   if (!result) {
     byId('result-title').textContent = step.status === 'blocked' ? 'Step blocked' : 'Step failed';
     byId('coverage').textContent = step.error;
-    for (const id of ['result-chart', 'trades', 'earnings-observations']) byId(id).hidden = true;
+    for (const id of ['result-chart', 'trades', 'earnings-observations', 'document-excerpt']) byId(id).hidden = true;
     byId('notes').replaceChildren();
     byId('evidence').textContent = JSON.stringify({run_id: run.id, plan: run.plan, step}, null, 2);
     return;
@@ -178,6 +178,8 @@ function renderResult(run, step) {
   const scenario = plan.kind === 'scenario';
   const earnings = plan.kind === 'earnings';
   const comparison = plan.kind === 'comparison';
+  const documentExcerpt = plan.kind === 'document';
+  byId('metrics').hidden = documentExcerpt;
   const eventStudy = plan.kind === 'crypto_event';
   byId('result-title').textContent = result.title;
   byId('coverage').textContent = orb ?
@@ -190,9 +192,17 @@ function renderResult(run, step) {
   }
   if (earnings) byId('coverage').textContent = plan.iv_series + ' · ' + plan.iv_source;
   if (comparison) byId('coverage').textContent = '';
+  if (documentExcerpt) byId('coverage').textContent = 'Lines ' + plan.first_line + '–' +
+    plan.last_line + ' of ' + result.evidence.line_count;
+  byId('document-excerpt').hidden = !documentExcerpt;
+  if (documentExcerpt) {
+    const lines = byId('document-lines');
+    lines.start = plan.first_line;
+    lines.replaceChildren(...result.evidence.excerpt.map(row => item('li', row.text)));
+  }
   if (eventStudy) byId('coverage').textContent = result.coverage.start + ' to ' +
     result.coverage.end_exclusive + ' (exclusive) · ' + result.coverage.days + ' UTC daily bars · Coinbase Exchange';
-  byId('result-chart').hidden = earnings || comparison || (eventStudy && !result.chart.length);
+  byId('result-chart').hidden = earnings || comparison || documentExcerpt || (eventStudy && !result.chart.length);
   byId('earnings-observations').hidden = !earnings;
   if (scenario) byId('coverage').textContent = plan.valuation_date + ' · Spot ' + dollars.format(plan.spot);
   byId('trades').hidden = !orb;
@@ -234,7 +244,7 @@ function renderResult(run, step) {
       [label + ' return standard deviation', group.sample_stddev === null ? 'Unavailable' :
         decimal.format(group.sample_stddev * 100) + '%']
     ]), ['Publications outside usable coverage', e.unmeasured_publications]
-  ] : comparison ? [
+  ] : documentExcerpt ? [] : comparison ? [
     [e.left_label, decimal.format(e.left)], [e.right_label, decimal.format(e.right)],
     ['Change', decimal.format(e.change)]
   ] : [['Entry cash flow', dollars.format(e.entry_cash_flow)],
@@ -261,7 +271,7 @@ function renderResult(run, step) {
       drawChart(e.strike_exposures.map(row => [row.strike, row[series.value]]), plan.kind, []);
     };
     series.onchange();
-  } else if (!comparison && (!eventStudy || result.chart.length)) {
+  } else if (!comparison && !documentExcerpt && (!eventStudy || result.chart.length)) {
     drawChart(result.chart, plan.kind, orb ? e.trades : []);
   }
   if (orb) renderTrades(e.trades);
@@ -341,7 +351,7 @@ byId('reopen-run').onsubmit = async event => {
 byId('composer').onsubmit = event => submitRun(event, '/runs', async () => {
   const files = [...byId('research-files').files];
   if (files.length > 6 || files.reduce((sum, file) => sum + file.size, 0) > 1024 * 1024) {
-    throw new Error('Attach up to six CSVs with a combined size of at most 1 MiB.');
+    throw new Error('Attach up to six files with a combined size of at most 1 MiB.');
   }
   if (new Set(files.map(file => file.name)).size !== files.length) {
     throw new Error('Each attachment needs a unique filename.');

@@ -144,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (not isinstance(attachments, dict) or len(attachments) > 6
                         or any(not 1 <= len(name) <= 200 or not isinstance(value, str)
                                or value.count("\n") > 12000 for name, value in attachments.items())):
-                    raise ValueError("Attach up to six CSVs with at most 12,000 rows each.")
+                    raise ValueError("Attach up to six files with at most 12,000 lines each.")
                 plan, result = run_research(self.server.planner, prompt.strip(), parent,
                                             self.server.sample_path, attachments)
             run = {"id": uuid4().hex, "created_at": datetime.now(timezone.utc).isoformat(),

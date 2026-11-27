@@ -31,8 +31,8 @@
           <input id="prompt" maxlength="4000" required placeholder="What would you like to research?">
           <button type="submit">Run research</button>
         </div>
-        <label class="research-attachments">Attach research CSVs (optional)
-          <input id="research-files" type="file" accept=".csv,text/csv" multiple>
+        <label class="research-attachments">Attach CSV, text or Markdown files (optional)
+          <input id="research-files" type="file" accept=".csv,.txt,.md,text/csv,text/plain,text/markdown" multiple>
         </label>
       </form>
       <details id="chain-panel">
@@ -52,7 +52,7 @@
               </select>
             </label>
             <label>Convergence threshold in points<input name="convergence_threshold" type="number" min="0" step="any"></label>
-            <label>Chain CSV<input name="chain" type="file" accept=".csv,text/csv" required></label>
+            <label>Chain CSV<input name="chain" type="file" accept=".csv,.txt,.md,text/csv,text/plain,text/markdown" required></label>
           </div>
           <button type="submit">Analyze chain</button>
         </form>
@@ -78,9 +78,9 @@
         <summary>Study pre-earnings IV expansion</summary>
         <form id="earnings-form">
           <div class="chain-fields">
-            <label>Earnings schedules CSV<input name="events_csv" type="file" accept=".csv,text/csv" required></label>
-            <label>IV snapshots CSV<input name="iv_csv" type="file" accept=".csv,text/csv" required></label>
-            <label>Exchange sessions CSV<input name="sessions_csv" type="file" accept=".csv,text/csv" required></label>
+            <label>Earnings schedules CSV<input name="events_csv" type="file" accept=".csv,.txt,.md,text/csv,text/plain,text/markdown" required></label>
+            <label>IV snapshots CSV<input name="iv_csv" type="file" accept=".csv,.txt,.md,text/csv,text/plain,text/markdown" required></label>
+            <label>Exchange sessions CSV<input name="sessions_csv" type="file" accept=".csv,.txt,.md,text/csv,text/plain,text/markdown" required></label>
             <label>Earnings source<input name="event_source" maxlength="200" required></label>
             <label>IV source<input name="iv_source" maxlength="200" required></label>
             <label>IV series definition<input name="iv_series" maxlength="200" required></label>
@@ -125,6 +125,10 @@
         <section id="trades" hidden>
           <h3>Simulated trades</h3>
           <div id="trade-table"></div>
+        </section>
+        <section id="document-excerpt" hidden>
+          <h3>Cited source lines</h3>
+          <ol id="document-lines"></ol>
         </section>
         <section id="earnings-observations" hidden>
           <h3>Event observations</h3>

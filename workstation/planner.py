@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 import json
+from hashlib import sha256
 from math import isfinite
 import os
 from urllib.error import URLError
@@ -33,10 +34,31 @@ def compare_values(args):
                   "notes": ["Change is right minus left, in the units returned by the source tools."]}
 
 
+def document_excerpt(plan, document):
+    if not plan["filename"].lower().endswith((".txt", ".md")):
+        raise ValueError("Document excerpts support plain text and Markdown attachments.")
+    if "\x00" in document or "\ufffd" in document:
+        raise ValueError("Supply a UTF-8 text document.")
+    lines = document.splitlines()
+    first = plan["first_line"]
+    last = plan.get("last_line", min(first + 39, len(lines)))
+    if not 1 <= first <= last <= len(lines) or last - first >= 40:
+        raise ValueError(f"Choose up to 40 lines within the document's {len(lines)} lines.")
+    excerpt = [{"line": index, "text": lines[index - 1]} for index in range(first, last + 1)]
+    if sum(len(row["text"]) for row in excerpt) > 12000:
+        raise ValueError("The selected excerpt is too large. Select fewer lines.")
+    return {**plan, "last_line": last}, {
+        "title": plan["filename"] + " · source excerpt",
+        "evidence": {"line_count": len(lines), "excerpt": excerpt,
+                     "text_sha256": sha256(document.encode()).hexdigest()},
+        "notes": ["Line numbers refer to the uploaded UTF-8 text. The saved run retains the selected text and a hash of the attachment."],
+    }
+
+
 def tools_for(sample_path, attachments):
     def attachment(filename):
         if filename not in attachments:
-            raise ValueError(f"No attached CSV matches {filename!r}.")
+            raise ValueError(f"No attachment matches {filename!r}.")
         return attachments[filename]
 
     def with_files(function, args, names):
@@ -46,6 +68,9 @@ def tools_for(sample_path, attachments):
         return function(inputs)
 
     catalog = {
+        "document_excerpt": Tool("document", "Read cited lines from an attached UTF-8 .txt or .md document. Use one-based inclusive lines and at most 40 lines. For an overview start at line 1 and omit last_line.",
+            {"filename": "string", "first_line": "integer", "last_line?": "integer"},
+            lambda args: document_excerpt(args, attachment(args["filename"]))),
         "compare_values": Tool("comparison", "Compare two numeric values in the same units. Use result references for calculated values.",
             {"metric": "string", "left_label": "string", "right_label": "string",
              "left": "number", "right": "number"}, compare_values),
@@ -114,7 +139,7 @@ class ModelPlanner:
             'Use 1 to 6 ordered steps. A whole argument can reference an earlier result with '
             '{"step":0,"path":["evidence","field"]}; step numbers are zero-based. '
             'A ? suffix on a catalog field means optional; omit the suffix from argument names. '
-            'CSV inputs are exact attachment filenames. Never invent real data, trades, '
+            'File inputs are exact attachment filenames. Never invent real data, trades, '
             'provider coverage or user inputs. Label requested examples illustrative. '
             'Use explicit dates. For a follow-up, reuse the relevant prior arguments when appropriate.'
         )
