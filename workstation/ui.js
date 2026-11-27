@@ -431,6 +431,25 @@ byId('scenario-form').onsubmit = event => {
   });
 };
 
+byId('orb-form').onsubmit = event => {
+  const form = new FormData(event.currentTarget);
+  return submitRun(event, '/runs/orb', async () => {
+    const bars = form.get('bars_csv');
+    const sessions = form.get('sessions_csv');
+    if (bars.size + sessions.size > 1024 * 1024) {
+      throw new Error('Select CSVs with a combined size of at most 1 MiB.');
+    }
+    const [barsCsv, sessionsCsv] = await Promise.all([bars.text(), sessions.text()]);
+    return {
+      bars_csv: barsCsv, sessions_csv: sessionsCsv,
+      symbol: form.get('symbol'), source: form.get('source'),
+      interval_minutes: Number(form.get('interval_minutes')),
+      range_minutes: Number(form.get('range_minutes')),
+      fee_bps: Number(form.get('fee_bps'))
+    };
+  });
+};
+
 byId('earnings-form').onsubmit = event => {
   const form = new FormData(event.currentTarget);
   return submitRun(event, '/runs/earnings', async () => {
