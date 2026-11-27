@@ -156,6 +156,11 @@ Attach a UTF-8 `.txt` or `.md` document and ask to inspect a cited line range.
 The workstation saves the selected excerpt and a hash of the full uploaded text. The model
 receives the filename only. Reattach the file to request other lines in a follow-up.
 
+For a public GitHub text source, paste a `github.com/owner/repo/blob/<40-character-commit>/path.md`
+link in the prompt and request a cited line range. The workstation retrieves the pinned
+`.md` or `.txt` file from GitHub and saves its URL, revision, hash, and selected lines.
+Include the link again to request more lines in a follow-up.
+
 Manual analysis forms remain available when a model is unconfigured. The model can
 also use the chain and earnings engines when the corresponding CSVs are attached to
 the research prompt. Available sources and tools determine which requests can run.

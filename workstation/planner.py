@@ -7,9 +7,10 @@ from math import isfinite
 import os
 from urllib.error import URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import Request, build_opener
 
 from workstation.event_study import crypto_event_study
+from workstation.github_sources import NoRedirect, fetch_pinned_text
 from workstation.workflows import (
     analyze_chain, analyze_earnings, analyze_scenario, crypto_holdout, expiration_payoff, theta_orb,
 )
@@ -55,7 +56,16 @@ def document_excerpt(plan, document):
     }
 
 
-def tools_for(sample_path, attachments):
+def github_excerpt(plan, prompt):
+    filename, text, revision = fetch_pinned_text(plan["url"], prompt)
+    bounds = {key: value for key, value in plan.items() if key != "url"}
+    resolved, result = document_excerpt({**bounds, "filename": filename}, text)
+    result["source"] = {"url": plan["url"], "commit": revision}
+    result["notes"] = ["Line numbers refer to the pinned GitHub file. The saved run retains the selected text and a hash of the full source."]
+    return {**resolved, "url": plan["url"]}, result
+
+
+def tools_for(sample_path, attachments, prompt=""):
     def attachment(filename):
         if filename not in attachments:
             raise ValueError(f"No attachment matches {filename!r}.")
@@ -71,6 +81,9 @@ def tools_for(sample_path, attachments):
         "document_excerpt": Tool("document", "Read cited lines from an attached UTF-8 .txt or .md document. Use one-based inclusive lines and at most 40 lines. For an overview start at line 1 and omit last_line.",
             {"filename": "string", "first_line": "integer", "last_line?": "integer"},
             lambda args: document_excerpt(args, attachment(args["filename"]))),
+        "github_excerpt": Tool("document", "Read cited lines from a public GitHub .txt or .md blob URL supplied in this prompt and pinned to a full commit SHA. Use one-based inclusive lines and at most 40 lines.",
+            {"url": "url", "first_line": "integer", "last_line?": "integer"},
+            lambda args: github_excerpt(args, prompt)),
         "compare_values": Tool("comparison", "Compare two numeric values in the same units. Use result references for calculated values.",
             {"metric": "string", "left_label": "string", "right_label": "string",
              "left": "number", "right": "number"}, compare_values),
@@ -105,11 +118,6 @@ def tools_for(sample_path, attachments):
             {"range_minutes": "integer", "fee_bps": "number"},
             lambda args: (args, theta_orb(args, sample_path)))
     return catalog
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 @dataclass(frozen=True)
@@ -178,6 +186,8 @@ def validate_value(value, kind):
         valid = isinstance(value, str) and 1 <= len(value.strip()) <= 200
         if valid and kind == "date":
             valid = date.fromisoformat(value).isoformat() == value
+    elif kind == "url":
+        valid = isinstance(value, str) and 1 <= len(value) <= 1000
     elif kind == "number":
         valid = type(value) in (float, int) and isfinite(value)
     elif kind in ("integer", "boolean"):
@@ -208,7 +218,7 @@ def resolve(value, results):
 def run_research(planner, prompt, parent, sample_path, attachments):
     if planner is None:
         raise ValueError("Configure FFA_PLANNER_MODEL and a Chat Completions endpoint to run research prompts.")
-    catalog = tools_for(sample_path, attachments)
+    catalog = tools_for(sample_path, attachments, prompt)
     previous = None if not parent else {"prompt": parent["prompt"], "plan": parent["plan"]}
     if previous and parent["plan"]["kind"] == "research":
         previous["resolved_steps"] = [

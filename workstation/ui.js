@@ -193,7 +193,8 @@ function renderResult(run, step) {
   if (earnings) byId('coverage').textContent = plan.iv_series + ' · ' + plan.iv_source;
   if (comparison) byId('coverage').textContent = '';
   if (documentExcerpt) byId('coverage').textContent = 'Lines ' + plan.first_line + '–' +
-    plan.last_line + ' of ' + result.evidence.line_count;
+    plan.last_line + ' of ' + result.evidence.line_count +
+    (result.source?.commit ? ' · GitHub commit ' + result.source.commit.slice(0, 12) : '');
   byId('document-excerpt').hidden = !documentExcerpt;
   if (documentExcerpt) {
     const lines = byId('document-lines');
