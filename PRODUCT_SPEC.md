@@ -27,6 +27,32 @@ live broker execution.
   report what remains. Present requested dates, actual dates and missing coverage before
   drawing conclusions from a partial backtest.
 
+## Model providers and customer-managed models
+
+Support multiple platform-managed LLM providers and customer-managed models. Customers
+can connect their own supported provider account with an API key or register a reachable
+self-hosted model endpoint through an approved connector. Offer a connection test, a
+workspace default, and a per-run override. Keep orchestration, saved research, permission
+checks, and rendered evidence independent of the model provider.
+
+- Use a common model interface with declared capabilities for structured output, tool
+  calling, document and image input, and context limits. Match the model to the task
+  and disclose unavailable features before running. Validate model outputs on the server
+  and apply the same tool and deployment policies across providers.
+- Store customer keys in the managed secret store, scoped to the tenant and connector.
+  Validate endpoint destinations under the web security policy. Support private
+  deployments through a scoped connector with authenticated transport and limited access.
+  Disclose which service receives prompts, uploaded excerpts, and research context, and
+  honor workspace rules governing what data can leave the environment.
+- Record the provider, model, available version identifier, and applicable usage for each
+  run. Distinguish platform charges from provider charges when known. Keep a user-pinned
+  model fixed for the run. Switch providers only under an explicit fallback policy that
+  honors data restrictions and spending limits.
+- Verify the same research workflow with two supported platform models and a customer
+  connection. Test invalid and revoked credentials, missing capabilities, outages, and
+  cross-tenant credential access. Reopening past results works after disconnection,
+  subject to existing retention and entitlement rules.
+
 ## AI evaluations and research history
 
 From the first build, maintain a regression suite for unfamiliar cross-source requests,
