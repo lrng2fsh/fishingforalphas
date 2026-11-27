@@ -14,6 +14,14 @@
       <h2>Run history</h2>
       <p id="history-empty">Your completed runs appear here.</p>
       <ol id="history"></ol>
+      <form id="reopen-run">
+        <label for="saved-run-id">Saved run ID</label>
+        <div class="input-row">
+          <input id="saved-run-id" required pattern="[0-9a-fA-F]{32}" size="18" spellcheck="false">
+          <button type="submit">Reopen run</button>
+        </div>
+        <p id="reopen-status" role="status"></p>
+      </form>
     </aside>
     <section class="workspace" aria-labelledby="title">
       <h1 id="title">Research workstation</h1>

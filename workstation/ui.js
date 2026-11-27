@@ -7,6 +7,7 @@ const exchangeTime = new Intl.DateTimeFormat('en-US', {
 let runs = [];
 let current = null;
 let pending = false;
+let reopening = false;
 
 function item(tag, value) {
   const element = document.createElement(tag);
@@ -276,6 +277,34 @@ async function submitRun(event, path, requestBody, onSaved) {
   }
 }
 
+byId('reopen-run').onsubmit = async event => {
+  event.preventDefault();
+  const status = byId('reopen-status');
+  const button = event.currentTarget.querySelector('[type=submit]');
+  if (button.disabled) return;
+  const id = byId('saved-run-id').value.toLowerCase();
+  const previous = current;
+  reopening = true;
+  button.disabled = true;
+  status.textContent = 'Loading saved run…';
+  try {
+    const response = await fetch('/runs/' + encodeURIComponent(id));
+    const run = await response.json();
+    if (!response.ok) throw new Error(run.error || 'Saved run could not be loaded.');
+    if (current !== previous) {
+      status.textContent = 'Selection changed while loading. Reopen the run again to view it.';
+      return;
+    }
+    select(run);
+    status.textContent = 'Saved run reopened.';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    reopening = false;
+    button.disabled = false;
+  }
+};
+
 byId('composer').onsubmit = event => submitRun(event, '/runs', async () => {
   const files = [...byId('research-files').files];
   if (files.length > 6 || files.reduce((sum, file) => sum + file.size, 0) > 1024 * 1024) {
@@ -346,6 +375,6 @@ fetch('/runs').then(response => {
 }).then(history => {
   const existing = new Set(runs.map(run => run.id));
   runs = [...runs, ...history.filter(run => !existing.has(run.id))].slice(0, 30);
-  if (runs.length && !current) select(runs[0]);
+  if (runs.length && !current && !reopening) select(runs[0]);
   else renderHistory();
 }).catch(error => { byId('status').textContent = error.message; });
