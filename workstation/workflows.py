@@ -7,7 +7,9 @@ from io import StringIO
 import re
 from zoneinfo import ZoneInfo
 
+from exposure_research import run_exposure
 from market_data import AssetClass, Instrument
+from option_scenarios import DatedLeg, OptionScenario
 from options_lab import ExpirationPayoff, OptionLeg
 from orb import run_orb
 from point_in_time import csv_rows
@@ -28,6 +30,7 @@ COINBASE_PROMPT = re.compile(
     r"test ([a-z0-9]{2,12}-usd) from ([0-9]{4}-[0-9]{2}-[0-9]{2})"
     r" to ([0-9]{4}-[0-9]{2}-[0-9]{2}) with holdout from ([0-9]{4}-[0-9]{2}-[0-9]{2})"
 )
+PAYOFF_LEG = re.compile(r"(buy|sell) ([0-9]{1,6}) (call|put)s? ([0-9]+(?:\.[0-9]+)?) at ([0-9]+(?:\.[0-9]+)?)")
 OPTION_PROMPTS = {"show an example options payoff", "options payoff", "example options payoff"}
 
 
@@ -39,8 +42,17 @@ def parse_prompt(prompt, previous):
             raise ValueError("The holdout cutoff must be inside the requested dates.")
         return {"kind": "holdout", "symbol": symbol.upper(), "start": start, "end": end,
                 "holdout_start": cutoff, "windows": [5, 10, 20], "fee_bps": 10.}
+    if normalized.startswith("payoff:"):
+        legs = []
+        for fragment in normalized.removeprefix("payoff:").split(","):
+            match = PAYOFF_LEG.fullmatch(fragment.strip())
+            if not match:
+                raise ValueError("Use: Payoff: buy 1 call 100 at 4, sell 1 call 110 at 1.50")
+            side, quantity, right, strike, premium = match.groups()
+            legs.append([right, int(quantity) * (1 if side == "buy" else -1), strike, premium])
+        return {"kind": "payoff", "multiplier": 100, "fee_per_contract": "0.65", "legs": legs}
     if normalized in OPTION_PROMPTS:
-        return {"kind": "payoff", "multiplier": 100, "fee_per_contract": "0.65",
+        return {"kind": "payoff", "illustrative": True, "multiplier": 100, "fee_per_contract": "0.65",
                 "legs": [["call", 1, "100", "4"], ["call", -1, "110", "1.50"]]}
     if match := ORB_PROMPT.fullmatch(normalized):
         return {"kind": "orb", "range_minutes": int(match["minutes"] or 15), "fee_bps": 5.}
@@ -120,12 +132,15 @@ def execute(plan, sample_path):
         position = ExpirationPayoff(legs, plan["multiplier"], Decimal(plan["fee_per_contract"]))
         evidence = position.summarize()
         prices = [leg.strike for leg in legs]
-        width = max(prices) - min(prices)
+        width = max(max(prices) - min(prices), max(prices) / 10)
         points = sorted({max(Decimal(0), min(prices) - width), max(prices) + width,
                          *prices, *evidence["breakeven_prices"]})
-        return {"title": "Example call spread · expiration payoff", "evidence": evidence,
+        illustrative = plan.get("illustrative", False)
+        title = "Example call spread · expiration payoff" if illustrative else "Custom position · expiration payoff"
+        return {"title": title, "evidence": evidence,
                 "chart": [[price, position.pnl_at(price)] for price in points],
-                "notes": ["Illustrative legs and premiums. P/L includes entry fees.",
+                "notes": [("Illustrative" if illustrative else "User-supplied") +
+                          " legs and premiums. P/L includes entry fees.",
                           "Single-expiry intrinsic value model. Prices are in USD."]}
     if sample_path is None:
         raise ValueError("Start the workstation with --theta-sample pointing to STOCK/ohlc.csv.")
@@ -148,3 +163,82 @@ def execute(plan, sample_path):
                       "Long only, one trade at most, with next-bar open entry and final-bar open exit proxies.",
                       "Fractional shares and all available cash. Quote spreads and market impact are unmodeled.",
                       "Single-session replay is insufficient to judge strategy performance."]}
+
+def analyze_chain(body):
+    """Validate browser chain inputs and save derived evidence with source provenance."""
+    required = {"underlying", "source", "as_of", "positioning", "spot", "chain_csv"}
+    optional = {"expiry_limit", "convergence_threshold"}
+    if not isinstance(body, dict) or not required <= body.keys() <= required | optional:
+        raise ValueError("Supply chain CSV, underlying, source, cutoff, spot and positioning.")
+    plan = {"kind": "exposure"}
+    for key in ("underlying", "source", "as_of", "positioning", "expiry_limit"):
+        value = body.get(key)
+        if key == "expiry_limit" and value in ("", None):
+            continue
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= 200:
+            raise ValueError(f"Invalid {key.replace('_', ' ')}.")
+        plan[key] = value.strip()
+    for key in ("spot", "convergence_threshold"):
+        value = body.get(key)
+        if key == "convergence_threshold" and value is None:
+            continue
+        if type(value) not in (int, float):
+            raise ValueError(f"Invalid {key.replace('_', ' ')}.")
+        plan[key] = float(value)
+    raw = body["chain_csv"]
+    if not isinstance(raw, str) or not raw.strip() or raw.count("\n") > 12000:
+        raise ValueError("Supply a chain CSV with at most 12,000 data rows.")
+    fields = {key: value for key, value in plan.items() if key != "kind"}
+    evidence = run_exposure(raw.encode(), **fields)
+    result = {"title": f"{plan['underlying']} · options chain exposure", "evidence": evidence,
+              "notes": ["Only unexpired contracts with open interest and Greeks available by the cutoff are included.",
+                        "Signed exposure uses the selected positioning assumption.",
+                        "Centroids are open-interest-weighted strike averages. Their gap is descriptive.",
+                        "Retain the source CSV to reproduce this run. The saved evidence records its hash."]}
+    return plan, result
+
+def analyze_scenario(body):
+    required = {"valuation_date", "spot", "rate", "dividend_yield", "volatility_shift", "legs"}
+    if not isinstance(body, dict) or body.keys() != required:
+        raise ValueError("Supply the valuation date, spot, rates, volatility shift and legs.")
+    inputs = {}
+    for key in ("spot", "rate", "dividend_yield", "volatility_shift"):
+        if type(body[key]) not in (int, float):
+            raise ValueError(f"Invalid {key.replace('_', ' ')}.")
+        inputs[key] = float(body[key])
+    if not isinstance(body["valuation_date"], str):
+        raise ValueError("Supply an ISO valuation date.")
+    valuation_date = date.fromisoformat(body["valuation_date"])
+    if not isinstance(body["legs"], list) or not 1 <= len(body["legs"]) <= 12:
+        raise ValueError("Supply between 1 and 12 legs.")
+    legs = []
+    for row in body["legs"]:
+        if (not isinstance(row, list) or len(row) != 6 or not isinstance(row[4], str)
+                or type(row[5]) not in (int, float)):
+            raise ValueError("Invalid scenario leg.")
+        right, quantity, strike, premium, expiration, iv = row
+        legs.append(DatedLeg(OptionLeg(right, quantity, strike, premium),
+                             date.fromisoformat(expiration), float(iv)))
+    position = OptionScenario(legs, multiplier=100, fee_per_contract="0.65")
+    spot = inputs["spot"]
+    shocks = {key: inputs[key] for key in ("rate", "dividend_yield", "volatility_shift")}
+    try:
+        evidence = position.evaluate(valuation_date, spot, **shocks)
+        prices = sorted({min(10**12, max(0.000001, spot * (80 + point) / 100))
+                         for point in range(41)})
+        chart = [[tested, position.evaluate(valuation_date, tested, **shocks)["pnl"]]
+                 for tested in prices]
+    except ModuleNotFoundError as exc:
+        if exc.name != "QuantLib":
+            raise
+        raise ValueError("Install QuantLib from requirements-api.txt to run this scenario.") from exc
+    except RuntimeError as exc:
+        raise ValueError("The valuation engine could not evaluate these inputs.") from exc
+    plan = {"kind": "scenario", "valuation_date": valuation_date.isoformat(), **inputs,
+            "legs": body["legs"], "multiplier": 100, "fee_per_contract": "0.65"}
+    return plan, {"title": "Multi-expiry options scenario", "evidence": evidence, "chart": chart,
+                  "notes": ["European cash-settled valuation with user-supplied premiums and volatility.",
+                            "One parallel volatility shift applies to all unexpired legs.",
+                            "The chart samples underlying prices around the specified spot.",
+                            "On the first expiration date, expired legs use intrinsic value and aggregate Greeks are omitted.",
+                            "Modeled P/L includes entry fees. Liquidity, early exercise and assignment are outside this model."]}

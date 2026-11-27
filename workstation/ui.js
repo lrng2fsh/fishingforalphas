@@ -65,7 +65,7 @@ function drawChart(points, kind, trades) {
     cursor.setAttribute('cx', xPos(xValues[index]));
     cursor.setAttribute('cy', yPos(yValues[index]));
     byId('point').textContent = (isOrb ? exchangeTime.format(Date.parse(x)) + ' ET' :
-      (timed ? dateLabel(x) + ' UTC' : 'Spot ' + dollars.format(x))) + ' · ' + dollars.format(y);
+      (timed ? dateLabel(x) + ' UTC' : (kind === 'exposure' ? 'Strike ' : 'Spot ') + dollars.format(x))) + ' · ' + dollars.format(y);
   };
   inspect.oninput();
 }
@@ -98,11 +98,18 @@ function select(run) {
   const {result, plan} = run;
   const orb = plan.kind === 'orb';
   const holdout = plan.kind === 'holdout';
+  const exposure = plan.kind === 'exposure';
+  const scenario = plan.kind === 'scenario';
   byId('result-title').textContent = result.title;
   byId('coverage').textContent = orb ?
     result.coverage.date + ' · ' + result.coverage.regular_minutes + ' one-minute bars · New York time' :
     (holdout ? result.coverage.start + ' to ' + result.coverage.end_exclusive + ' (exclusive) · ' +
-      result.coverage.days + ' daily bars · Coinbase Exchange' : 'Illustrative scenario · USD');
+      result.coverage.days + ' daily bars · Coinbase Exchange' : (result.title.startsWith('Example') ? 'Illustrative scenario · USD' : 'User-supplied premiums · USD'));
+  if (exposure) {
+    byId('coverage').textContent = result.evidence.as_of + ' · ' +
+      result.evidence.contract_count + ' contracts · ' + result.evidence.source;
+  }
+  if (scenario) byId('coverage').textContent = plan.valuation_date + ' · Spot ' + dollars.format(plan.spot);
   byId('follow-up').hidden = !orb;
   byId('trades').hidden = !orb;
   const e = result.evidence;
@@ -115,6 +122,20 @@ function select(run) {
     ['Holdout drawdown', (e.holdout.max_drawdown * 100).toFixed(2) + '%'],
     ['Buy and hold', (e.holdout_buy_and_hold_return * 100).toFixed(2) + '%'],
     ['Selected window', e.selected_window + ' days'], ['Holdout bars', e.holdout_bar_count]
+  ] : exposure ? [
+    ['Gamma / 1% spot', dollars.format(e.exposures.gamma_dollars_per_1pct_spot)],
+    ['Vanna / IV point', dollars.format(e.exposures.vanna_delta_dollars_per_iv_point)],
+    ['Charm / elapsed day', dollars.format(e.exposures.charm_delta_dollars_per_elapsed_day)],
+    ['Call centroid', e.oi_centroids.call === null ? 'Unavailable' : decimal.format(e.oi_centroids.call)],
+    ['Put centroid', e.oi_centroids.put === null ? 'Unavailable' : decimal.format(e.oi_centroids.put)],
+    ['Centroid gap', e.centroid_gap === null ? 'Unavailable' : decimal.format(e.centroid_gap)],
+    ['Convergence', e.within_convergence_threshold === null ? 'Unavailable' :
+      (e.within_convergence_threshold ? 'Within threshold' : 'Above threshold')]
+  ] : scenario ? [
+    ['Modeled P/L', dollars.format(e.pnl)], ['Position mark', dollars.format(e.mark)],
+    ...[['Delta', 'delta'], ['Gamma', 'gamma'], ['Theta / day', 'theta_per_day'],
+      ['Vega / IV point', 'vega_per_point']].map(([label, key]) =>
+      [label, e.greeks[key] === null ? 'Unavailable' : decimal.format(e.greeks[key])])
   ] : [['Entry cash flow', dollars.format(e.entry_cash_flow)],
        ['Maximum P/L', e.maximum_pnl === null ? 'Unbounded' : dollars.format(e.maximum_pnl)],
        ['Minimum P/L', e.minimum_pnl === null ? 'Unbounded' : dollars.format(e.minimum_pnl)],
@@ -126,7 +147,19 @@ function select(run) {
   }));
   byId('chart-title').textContent = orb ? 'Minute closes by bar start · USD (markers show simulated fills)' :
     (holdout ? 'Holdout equity by candle start · USD' : 'Expiration P/L by underlying price · USD');
-  drawChart(result.chart, plan.kind, orb ? e.trades : []);
+  if (scenario) byId('chart-title').textContent = 'Modeled P/L by underlying price · USD';
+  const series = byId('exposure-series');
+  series.hidden = byId('exposure-series-label').hidden = !exposure;
+  if (exposure) {
+    series.selectedIndex = 0;
+    series.onchange = () => {
+      byId('chart-title').textContent = series.selectedOptions[0].textContent + ' by strike · USD';
+      drawChart(e.strike_exposures.map(row => [row.strike, row[series.value]]), plan.kind, []);
+    };
+    series.onchange();
+  } else {
+    drawChart(result.chart, plan.kind, orb ? e.trades : []);
+  }
   if (orb) renderTrades(e.trades);
   byId('notes').replaceChildren(...result.notes.map(note => item('li', note)));
   const {chart, ...evidence} = result;
@@ -153,7 +186,7 @@ document.querySelectorAll('[data-prompt]').forEach(button => {
   };
 });
 
-byId('composer').onsubmit = async event => {
+async function submitRun(event, path, requestBody, onSaved) {
   event.preventDefault();
   if (pending) return;
   const submit = event.submitter || event.currentTarget.querySelector('[type=submit]');
@@ -161,15 +194,15 @@ byId('composer').onsubmit = async event => {
   submit.disabled = true;
   byId('status').textContent = 'Running research…';
   try {
-    const response = await fetch('/runs', {
+    const response = await fetch(path, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({prompt: byId('prompt').value, parent_id: current?.id})
+      body: JSON.stringify(await requestBody())
     });
     const run = await response.json();
     if (!response.ok) throw new Error(run.error || 'Run failed.');
     runs = [run, ...runs].slice(0, 30);
     select(run);
-    byId('prompt').value = '';
+    onSaved?.();
     byId('status').textContent = 'Research run saved.';
   } catch (error) {
     byId('status').textContent = error.message;
@@ -177,6 +210,43 @@ byId('composer').onsubmit = async event => {
     pending = false;
     submit.disabled = false;
   }
+}
+
+byId('composer').onsubmit = event => submitRun(event, '/runs', () => ({
+  prompt: byId('prompt').value, parent_id: current?.id
+}), () => { byId('prompt').value = ''; });
+
+byId('chain-form').onsubmit = event => {
+  const form = new FormData(event.currentTarget);
+  return submitRun(event, '/runs/exposure', async () => {
+    const file = form.get('chain');
+    if (file.size > 1024 * 1024) throw new Error('Select a chain CSV no larger than 1 MiB.');
+    return {
+      underlying: form.get('underlying'), source: form.get('source'),
+      as_of: form.get('as_of'), expiry_limit: form.get('expiry_limit'), spot: Number(form.get('spot')), positioning: form.get('positioning'),
+      convergence_threshold: form.get('convergence_threshold') === '' ? null :
+        Number(form.get('convergence_threshold')), chain_csv: await file.text()
+    };
+  });
+};
+
+byId('scenario-form').onsubmit = event => {
+  const form = new FormData(event.currentTarget);
+  return submitRun(event, '/runs/scenario', () => {
+    const legs = byId('scenario-legs').value.trim().split(/\r?\n/).map(line => {
+      const fields = line.split(',').map(value => value.trim());
+      if (fields.length !== 6 || fields.some(value => !value)) {
+        throw new Error('Enter all six comma-separated values for each leg.');
+      }
+      const [right, quantity, strike, premium, expiration, volatility] = fields;
+      return [right.toLowerCase(), Number(quantity), strike, premium, expiration, Number(volatility) / 100];
+    });
+    return {
+      valuation_date: form.get('valuation_date'), spot: Number(form.get('spot')),
+      rate: Number(form.get('rate')) / 100, dividend_yield: Number(form.get('dividend_yield')) / 100,
+      volatility_shift: Number(form.get('volatility_shift')) / 100, legs
+    };
+  });
 };
 
 fetch('/runs').then(response => {
