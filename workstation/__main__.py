@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 from pathlib import Path
+import re
 import sqlite3
 from uuid import uuid4
 
@@ -87,6 +88,16 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, Path(__file__).with_name(name).read_bytes(), media_type)
         elif self.path == "/runs":
             self.reply(200, encode(self.server.runs.list()))
+        elif re.fullmatch(r"/runs/[0-9a-f]{32}", self.path):
+            try:
+                run = self.server.runs.get(self.path.removeprefix("/runs/"))
+            except ValueError as exc:
+                self.error(404, str(exc))
+            except sqlite3.Error:
+                logging.exception("Workstation run lookup failed")
+                self.error(500, "Saved run could not be loaded.")
+            else:
+                self.reply(200, encode(run))
         else:
             self.error(404, "Page not found.")
 
