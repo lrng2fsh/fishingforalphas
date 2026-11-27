@@ -71,11 +71,14 @@ def tools_for(sample_path, attachments, prompt=""):
             raise ValueError(f"No attachment matches {filename!r}.")
         return attachments[filename]
 
-    def with_files(function, args, names):
+    def with_files(function, args, names, *, retain_filenames=False):
         inputs = dict(args)
         for name in names:
             inputs[name] = attachment(inputs[name])
-        return function(inputs)
+        plan, result = function(inputs)
+        if retain_filenames:
+            plan.update({name: args[name] for name in names})
+        return plan, result
 
     catalog = {
         "document_excerpt": Tool("document", "Read cited lines from an attached UTF-8 .txt or .md document. Use one-based inclusive lines and at most 40 lines. For an overview start at line 1 and omit last_line.",
@@ -110,7 +113,7 @@ def tools_for(sample_path, attachments, prompt=""):
             {"bars_csv": "string", "sessions_csv": "string", "symbol": "string",
              "source": "string", "interval_minutes": "integer", "range_minutes": "integer",
              "fee_bps": "number"},
-            lambda args: with_files(analyze_orb_replay, args, ("bars_csv", "sessions_csv"))),
+            lambda args: with_files(analyze_orb_replay, args, ("bars_csv", "sessions_csv"), retain_filenames=True)),
         "earnings_iv": Tool("earnings", "Point-in-time pre-earnings IV study using attached CSV filenames.",
             {"events_csv": "string", "iv_csv": "string", "sessions_csv": "string",
              "event_source": "string", "iv_source": "string", "iv_series": "string",

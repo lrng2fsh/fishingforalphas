@@ -214,8 +214,13 @@ function renderResult(run, step) {
     result.coverage.date + ' · ' + result.coverage.regular_minutes + ' one-minute bars · New York time' :
     (holdout ? result.coverage.start + ' to ' + result.coverage.end_exclusive + ' (exclusive) · ' +
       result.coverage.days + ' daily bars · Coinbase Exchange' : (plan.illustrative === true || result.title.startsWith('Example') ? 'Illustrative scenario · USD' : 'User-supplied premiums · USD'));
-  if (orbReplay) byId('coverage').textContent = result.evidence.session_end_equity.length +
-    ' sessions · ' + plan.interval_minutes + '-minute bars · ' + plan.source;
+  if (orbReplay) {
+    const dates = result.evidence.session_end_equity;
+    const first = dates[0].session_close.slice(0, 10);
+    const last = dates.at(-1).session_close.slice(0, 10);
+    byId('coverage').textContent = (first === last ? first : first + ' to ' + last) +
+      ' UTC · ' + dates.length + ' sessions · ' + plan.interval_minutes + '-minute bars · ' + plan.source;
+  }
   if (exposure) {
     byId('coverage').textContent = result.evidence.as_of + ' · ' +
       result.evidence.contract_count + ' contracts · ' + result.evidence.source;
