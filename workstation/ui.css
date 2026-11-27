@@ -69,3 +69,14 @@ li { margin: 4px 0; }
   main { display: flex; flex-direction: column-reverse; }
   aside { min-height: 0; border-right: 0; border-top: 1px solid var(--border); }
 }
+
+
+.chain-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.chain-fields input, .chain-fields select { display: block; margin-top: 4px; width: 100%; }
+select { font: inherit; color: inherit; background: #101923; padding: 7px; border: 1px solid var(--border); }
+label[hidden] { display: none; }

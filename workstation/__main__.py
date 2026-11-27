@@ -10,11 +10,12 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
-from workstation.workflows import execute, parse_prompt
+from workstation.workflows import analyze_chain, execute, parse_prompt
 
 ASSETS = {"/": ("index.html", "text/html"), "/ui.css": ("ui.css", "text/css"),
           "/ui.js": ("ui.js", "text/javascript")}
 MAX_REQUEST = 8192
+MAX_CHAIN_REQUEST = 2 * 1024 * 1024
 
 
 def encode(value):
@@ -91,33 +92,40 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             self.error(403, "Run requests must come from the workstation origin.")
             return
-        if self.path != "/runs":
+        if self.path not in ("/runs", "/runs/exposure"):
             self.error(404, "Page not found.")
             return
+        exposure = self.path == "/runs/exposure"
+        limit = MAX_CHAIN_REQUEST if exposure else MAX_REQUEST
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get_content_type() != "application/json" or
                 self.headers.get("Transfer-Encoding") is not None or len(lengths) != 1 or
-                len(lengths[0]) > 5 or not lengths[0].isascii() or not lengths[0].isdecimal() or
-                not 0 < int(lengths[0]) <= MAX_REQUEST):
-            self.error(400, "Expected a JSON request of at most 8 KiB.")
+                len(lengths[0]) > len(str(limit)) or not lengths[0].isascii() or not lengths[0].isdecimal() or
+                not 0 < int(lengths[0]) <= limit):
+            self.error(400, f"Expected a JSON request of at most {limit // 1024} KiB.")
             return
         self.connection.settimeout(10)
         try:
             body = json.loads(self.rfile.read(int(lengths[0])))
-            if not isinstance(body, dict) or body.keys() - {"prompt", "parent_id"}:
-                raise ValueError("Expected a prompt and optional parent run ID.")
-            prompt, parent_id = body.get("prompt"), body.get("parent_id")
-            if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 300:
-                raise ValueError("Enter a prompt of up to 300 characters.")
-            if parent_id is not None and (not isinstance(parent_id, str) or len(parent_id) != 32):
-                raise ValueError("Invalid parent run ID.")
-            parent = self.server.runs.get(parent_id) if parent_id else None
-            previous = parent["plan"] if parent else {}
-            plan = parse_prompt(prompt, previous or None)
-            result = execute(plan, self.server.sample_path)
-            if parent and plan["kind"] == previous["kind"] == "orb":
-                if result["raw_sha256"] != parent["result"]["raw_sha256"]:
-                    raise ValueError("The sample changed since this run. Start a new replay.")
+            if exposure:
+                plan, result = analyze_chain(body)
+                prompt = f"{plan['underlying']} chain exposure"
+                parent_id, previous = None, {}
+            else:
+                if not isinstance(body, dict) or body.keys() - {"prompt", "parent_id"}:
+                    raise ValueError("Expected a prompt and optional parent run ID.")
+                prompt, parent_id = body.get("prompt"), body.get("parent_id")
+                if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 300:
+                    raise ValueError("Enter a prompt of up to 300 characters.")
+                if parent_id is not None and (not isinstance(parent_id, str) or len(parent_id) != 32):
+                    raise ValueError("Invalid parent run ID.")
+                parent = self.server.runs.get(parent_id) if parent_id else None
+                previous = parent["plan"] if parent else {}
+                plan = parse_prompt(prompt, previous or None)
+                result = execute(plan, self.server.sample_path)
+                if parent and plan["kind"] == previous["kind"] == "orb":
+                    if result["raw_sha256"] != parent["result"]["raw_sha256"]:
+                        raise ValueError("The sample changed since this run. Start a new replay.")
             run = {"id": uuid4().hex, "created_at": datetime.now(timezone.utc).isoformat(),
                    "prompt": prompt.strip(), "parent_id": parent_id, "plan": plan,
                    "changes": {key: value for key, value in plan.items()

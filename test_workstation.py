@@ -9,6 +9,7 @@ from unittest import TestCase
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from test_exposure_research import CUTOFF, HEADER, LATE, chain_row
 from workstation.__main__ import Runs, Workstation
 from workstation.workflows import normalize_theta
 
@@ -41,14 +42,17 @@ class WorkstationTests(TestCase):
                 self.addCleanup(thread.join)
                 origin = f"http://127.0.0.1:{server.server_port}"
 
-                def post(prompt, parent=None):
+                def request_run(path, data):
                     request = Request(
-                        origin + "/runs", json.dumps({"prompt": prompt, "parent_id": parent}).encode(),
+                        origin + path, json.dumps(data).encode(),
                         {"Origin": origin, "Content-Type": "application/json"},
                     )
                     with urlopen(request, timeout=3) as response:
                         self.assertEqual(response.status, 201)
                         return json.load(response)
+
+                def post(prompt, parent=None):
+                    return request_run("/runs", {"prompt": prompt, "parent_id": parent})
 
                 try:
                     with urlopen(origin, timeout=3) as response:
@@ -56,6 +60,14 @@ class WorkstationTests(TestCase):
                     initial = post("Replay the ThetaData sample with a 15-minute ORB")
                     follow_up = post("Use a 30-minute range", initial["id"])
                     options = post("Show an example options payoff", follow_up["id"])
+                    custom = post("Payoff: buy 1 put 100 at 2")
+                    exposure = request_run("/runs/exposure", {
+                        "underlying": "FIXTURE", "source": "generated chain", "as_of": CUTOFF,
+                        "spot": 100, "positioning": "calls-long-puts-short",
+                        "convergence_threshold": 3, "chain_csv": HEADER +
+                        chain_row("C1", "call", 100, 10) + chain_row("P1", "put", 102, 5) +
+                        chain_row("LATE", "put", 90, 90, oi_at=LATE),
+                    })
                     with self.assertRaises(HTTPError) as failure:
                         post("Backtest NVDA on a different date", initial["id"])
                     self.assertEqual(failure.exception.code, 422)
@@ -69,5 +81,9 @@ class WorkstationTests(TestCase):
             self.assertEqual(follow_up["parent_id"], initial["id"])
             self.assertEqual(follow_up["result"]["evidence"]["trades"], [])
             self.assertEqual(options["result"]["evidence"]["maximum_pnl"], "748.70")
+            self.assertEqual(custom["result"]["evidence"]["minimum_pnl"], "-200.65")
+            self.assertEqual(exposure["result"]["evidence"]["contract_count"], 2)
+            self.assertTrue(exposure["result"]["evidence"]["within_convergence_threshold"])
+            self.assertNotIn("chain_csv", exposure["plan"])
             self.assertEqual([run["id"] for run in Runs(db).list()],
-                             [options["id"], follow_up["id"], initial["id"]])
+                             [exposure["id"], custom["id"], options["id"], follow_up["id"], initial["id"]])

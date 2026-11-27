@@ -141,3 +141,13 @@ the pair or dates, enter a prompt such as
 The workflow requires network access and up to 299 completed UTC daily candles.
 It reports coverage gaps, chooses among 5-, 10- and 20-day SMA rules using training data,
 and displays holdout equity and buy-and-hold comparison. The end date is exclusive.
+
+Open **Analyze an options chain CSV** to inspect timestamp-filtered gamma, vanna, charm,
+delta and open-interest-weighted centroids by strike. The form requires a named source
+and explicit positioning assumption. See the [chain data contract](docs/research-foundation.md#options-chain-exposure).
+The upload stays local. History saves the input hash, parameters and aggregate evidence.
+Retain the CSV separately to reproduce the result.
+
+Enter a custom single-expiration position in the prompt, for example
+`Payoff: buy 1 call 100 at 4, sell 1 call 110 at 1.50`.
+The prompt assumes USD, standard 100-share contracts and $0.65 entry commission per contract.

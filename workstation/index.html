@@ -30,6 +30,28 @@
           <button type="button" data-prompt="Use a 30-minute range" id="follow-up" hidden>Try a 30-minute range</button>
         </div>
       </form>
+      <details id="chain-panel">
+        <summary>Analyze an options chain CSV</summary>
+        <form id="chain-form">
+          <div class="chain-fields">
+            <label>Underlying<input name="underlying" required maxlength="40" placeholder="SPX"></label>
+            <label>Data source<input name="source" required maxlength="200"></label>
+            <label>Snapshot cutoff with offset<input name="as_of" required maxlength="40" placeholder="2025-08-19T15:00:00Z"></label>
+            <label>Latest expiration with offset<input name="expiry_limit" maxlength="40"></label>
+            <label>Spot<input name="spot" type="number" min="0.000001" max="1000000000000" step="any" required></label>
+            <label>Positioning assumption
+              <select name="positioning" required>
+                <option value="">Choose positioning</option>
+                <option value="calls-long-puts-short">Long calls, short puts</option>
+                <option value="calls-short-puts-long">Short calls, long puts</option>
+              </select>
+            </label>
+            <label>Convergence threshold in points<input name="convergence_threshold" type="number" min="0" step="any"></label>
+            <label>Chain CSV<input name="chain" type="file" accept=".csv,text/csv" required></label>
+          </div>
+          <button type="submit">Analyze chain</button>
+        </form>
+      </details>
       <p id="status" role="status"></p>
       <article id="result" hidden>
         <h2 id="result-title"></h2>
@@ -37,6 +59,13 @@
         <dl id="metrics"></dl>
         <figure>
           <figcaption id="chart-title"></figcaption>
+          <label id="exposure-series-label" for="exposure-series" hidden>Exposure series</label>
+          <select id="exposure-series" hidden>
+            <option value="gamma_dollars_per_1pct_spot">Gamma per 1% spot move</option>
+            <option value="vanna_delta_dollars_per_iv_point">Vanna per IV point</option>
+            <option value="charm_delta_dollars_per_elapsed_day">Charm per elapsed day</option>
+            <option value="delta_dollars">Delta dollars</option>
+          </select>
           <svg id="chart" role="img" aria-labelledby="chart-title" viewBox="0 0 760 260"></svg>
           <label for="inspect">Inspect chart point</label>
           <input type="range" id="inspect" min="0" value="0">
