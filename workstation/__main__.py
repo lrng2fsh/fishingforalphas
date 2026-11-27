@@ -10,7 +10,7 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
-from workstation.workflows import analyze_chain, execute, parse_prompt
+from workstation.workflows import analyze_chain, analyze_scenario, execute, parse_prompt
 
 ASSETS = {"/": ("index.html", "text/html"), "/ui.css": ("ui.css", "text/css"),
           "/ui.js": ("ui.js", "text/javascript")}
@@ -92,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             self.error(403, "Run requests must come from the workstation origin.")
             return
-        if self.path not in ("/runs", "/runs/exposure"):
+        if self.path not in ("/runs", "/runs/exposure", "/runs/scenario"):
             self.error(404, "Page not found.")
             return
         exposure = self.path == "/runs/exposure"
@@ -111,6 +111,9 @@ class Handler(BaseHTTPRequestHandler):
                 plan, result = analyze_chain(body)
                 prompt = f"{plan['underlying']} chain exposure"
                 parent_id, previous = None, {}
+            elif self.path == "/runs/scenario":
+                plan, result = analyze_scenario(body)
+                prompt, parent_id, previous = "Multi-expiry options scenario", None, {}
             else:
                 if not isinstance(body, dict) or body.keys() - {"prompt", "parent_id"}:
                     raise ValueError("Expected a prompt and optional parent run ID.")

@@ -52,6 +52,23 @@
           <button type="submit">Analyze chain</button>
         </form>
       </details>
+      <details id="scenario-panel">
+        <summary>Model a multi-expiry position</summary>
+        <form id="scenario-form">
+          <div class="chain-fields">
+            <label>Valuation date<input name="valuation_date" type="date" required></label>
+            <label>Underlying spot<input name="spot" type="number" min="0.000001" step="any" required></label>
+            <label>Interest rate (%)<input name="rate" type="number" step="any" value="0" required></label>
+            <label>Dividend yield (%)<input name="dividend_yield" type="number" step="any" value="0" required></label>
+            <label>IV shift (percentage points)<input name="volatility_shift" type="number" step="any" value="0" required></label>
+          </div>
+          <label for="scenario-legs">Legs, one per line</label>
+          <p id="leg-format">Enter call or put, signed quantity, strike, premium, expiration (YYYY-MM-DD), IV (%).</p>
+          <textarea id="scenario-legs" rows="4" maxlength="2000" required aria-describedby="leg-format"
+            placeholder="call,-1,100,2,2027-01-15,25&#10;call,1,100,4,2027-02-19,27"></textarea>
+          <button type="submit">Model position</button>
+        </form>
+      </details>
       <p id="status" role="status"></p>
       <article id="result" hidden>
         <h2 id="result-title"></h2>

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from exposure_research import run_exposure
 from market_data import AssetClass, Instrument
+from option_scenarios import DatedLeg, OptionScenario
 from options_lab import ExpirationPayoff, OptionLeg
 from orb import run_orb
 from point_in_time import csv_rows
@@ -195,3 +196,49 @@ def analyze_chain(body):
                         "Centroids are open-interest-weighted strike averages. Their gap is descriptive.",
                         "Retain the source CSV to reproduce this run. The saved evidence records its hash."]}
     return plan, result
+
+def analyze_scenario(body):
+    required = {"valuation_date", "spot", "rate", "dividend_yield", "volatility_shift", "legs"}
+    if not isinstance(body, dict) or body.keys() != required:
+        raise ValueError("Supply the valuation date, spot, rates, volatility shift and legs.")
+    inputs = {}
+    for key in ("spot", "rate", "dividend_yield", "volatility_shift"):
+        if type(body[key]) not in (int, float):
+            raise ValueError(f"Invalid {key.replace('_', ' ')}.")
+        inputs[key] = float(body[key])
+    if not isinstance(body["valuation_date"], str):
+        raise ValueError("Supply an ISO valuation date.")
+    valuation_date = date.fromisoformat(body["valuation_date"])
+    if not isinstance(body["legs"], list) or not 1 <= len(body["legs"]) <= 12:
+        raise ValueError("Supply between 1 and 12 legs.")
+    legs = []
+    for row in body["legs"]:
+        if (not isinstance(row, list) or len(row) != 6 or not isinstance(row[4], str)
+                or type(row[5]) not in (int, float)):
+            raise ValueError("Invalid scenario leg.")
+        right, quantity, strike, premium, expiration, iv = row
+        legs.append(DatedLeg(OptionLeg(right, quantity, strike, premium),
+                             date.fromisoformat(expiration), float(iv)))
+    position = OptionScenario(legs, multiplier=100, fee_per_contract="0.65")
+    spot = inputs["spot"]
+    shocks = {key: inputs[key] for key in ("rate", "dividend_yield", "volatility_shift")}
+    try:
+        evidence = position.evaluate(valuation_date, spot, **shocks)
+        prices = sorted({min(10**12, max(0.000001, spot * (80 + point) / 100))
+                         for point in range(41)})
+        chart = [[tested, position.evaluate(valuation_date, tested, **shocks)["pnl"]]
+                 for tested in prices]
+    except ModuleNotFoundError as exc:
+        if exc.name != "QuantLib":
+            raise
+        raise ValueError("Install QuantLib from requirements-api.txt to run this scenario.") from exc
+    except RuntimeError as exc:
+        raise ValueError("The valuation engine could not evaluate these inputs.") from exc
+    plan = {"kind": "scenario", "valuation_date": valuation_date.isoformat(), **inputs,
+            "legs": body["legs"], "multiplier": 100, "fee_per_contract": "0.65"}
+    return plan, {"title": "Multi-expiry options scenario", "evidence": evidence, "chart": chart,
+                  "notes": ["European cash-settled valuation with user-supplied premiums and volatility.",
+                            "One parallel volatility shift applies to all unexpired legs.",
+                            "The chart samples underlying prices around the specified spot.",
+                            "On the first expiration date, expired legs use intrinsic value and aggregate Greeks are omitted.",
+                            "Modeled P/L includes entry fees. Liquidity, early exercise and assignment are outside this model."]}

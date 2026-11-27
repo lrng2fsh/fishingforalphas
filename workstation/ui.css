@@ -80,3 +80,6 @@ li { margin: 4px 0; }
 .chain-fields input, .chain-fields select { display: block; margin-top: 4px; width: 100%; }
 select { font: inherit; color: inherit; background: #101923; padding: 7px; border: 1px solid var(--border); }
 label[hidden] { display: none; }
+
+#scenario-legs { display: block; width: 100%; margin: 6px 0 12px; padding: 8px; resize: vertical; }
+#leg-format { color: var(--muted); font-size: .85rem; }

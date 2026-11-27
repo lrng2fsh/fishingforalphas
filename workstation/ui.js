@@ -99,6 +99,7 @@ function select(run) {
   const orb = plan.kind === 'orb';
   const holdout = plan.kind === 'holdout';
   const exposure = plan.kind === 'exposure';
+  const scenario = plan.kind === 'scenario';
   byId('result-title').textContent = result.title;
   byId('coverage').textContent = orb ?
     result.coverage.date + ' · ' + result.coverage.regular_minutes + ' one-minute bars · New York time' :
@@ -108,6 +109,7 @@ function select(run) {
     byId('coverage').textContent = result.evidence.as_of + ' · ' +
       result.evidence.contract_count + ' contracts · ' + result.evidence.source;
   }
+  if (scenario) byId('coverage').textContent = plan.valuation_date + ' · Spot ' + dollars.format(plan.spot);
   byId('follow-up').hidden = !orb;
   byId('trades').hidden = !orb;
   const e = result.evidence;
@@ -129,6 +131,11 @@ function select(run) {
     ['Centroid gap', e.centroid_gap === null ? 'Unavailable' : decimal.format(e.centroid_gap)],
     ['Convergence', e.within_convergence_threshold === null ? 'Unavailable' :
       (e.within_convergence_threshold ? 'Within threshold' : 'Above threshold')]
+  ] : scenario ? [
+    ['Modeled P/L', dollars.format(e.pnl)], ['Position mark', dollars.format(e.mark)],
+    ...[['Delta', 'delta'], ['Gamma', 'gamma'], ['Theta / day', 'theta_per_day'],
+      ['Vega / IV point', 'vega_per_point']].map(([label, key]) =>
+      [label, e.greeks[key] === null ? 'Unavailable' : decimal.format(e.greeks[key])])
   ] : [['Entry cash flow', dollars.format(e.entry_cash_flow)],
        ['Maximum P/L', e.maximum_pnl === null ? 'Unbounded' : dollars.format(e.maximum_pnl)],
        ['Minimum P/L', e.minimum_pnl === null ? 'Unbounded' : dollars.format(e.minimum_pnl)],
@@ -140,6 +147,7 @@ function select(run) {
   }));
   byId('chart-title').textContent = orb ? 'Minute closes by bar start · USD (markers show simulated fills)' :
     (holdout ? 'Holdout equity by candle start · USD' : 'Expiration P/L by underlying price · USD');
+  if (scenario) byId('chart-title').textContent = 'Modeled P/L by underlying price · USD';
   const series = byId('exposure-series');
   series.hidden = byId('exposure-series-label').hidden = !exposure;
   if (exposure) {
@@ -218,6 +226,25 @@ byId('chain-form').onsubmit = event => {
       as_of: form.get('as_of'), expiry_limit: form.get('expiry_limit'), spot: Number(form.get('spot')), positioning: form.get('positioning'),
       convergence_threshold: form.get('convergence_threshold') === '' ? null :
         Number(form.get('convergence_threshold')), chain_csv: await file.text()
+    };
+  });
+};
+
+byId('scenario-form').onsubmit = event => {
+  const form = new FormData(event.currentTarget);
+  return submitRun(event, '/runs/scenario', () => {
+    const legs = byId('scenario-legs').value.trim().split(/\r?\n/).map(line => {
+      const fields = line.split(',').map(value => value.trim());
+      if (fields.length !== 6 || fields.some(value => !value)) {
+        throw new Error('Enter all six comma-separated values for each leg.');
+      }
+      const [right, quantity, strike, premium, expiration, volatility] = fields;
+      return [right.toLowerCase(), Number(quantity), strike, premium, expiration, Number(volatility) / 100];
+    });
+    return {
+      valuation_date: form.get('valuation_date'), spot: Number(form.get('spot')),
+      rate: Number(form.get('rate')) / 100, dividend_yield: Number(form.get('dividend_yield')) / 100,
+      volatility_shift: Number(form.get('volatility_shift')) / 100, legs
     };
   });
 };
