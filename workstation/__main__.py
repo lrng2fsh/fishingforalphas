@@ -12,7 +12,7 @@ import sqlite3
 from uuid import uuid4
 
 from workstation.planner import ModelPlanner, run_research
-from workstation.workflows import analyze_chain, analyze_earnings, analyze_scenario
+from workstation.workflows import analyze_chain, analyze_earnings, analyze_orb_replay, analyze_scenario
 
 ASSETS = {"/": ("index.html", "text/html"), "/ui.css": ("ui.css", "text/css"),
           "/ui.js": ("ui.js", "text/javascript")}
@@ -105,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             self.error(403, "Run requests must come from the workstation origin.")
             return
-        if self.path not in ("/runs", "/runs/exposure", "/runs/scenario", "/runs/earnings"):
+        if self.path not in ("/runs", "/runs/exposure", "/runs/scenario", "/runs/earnings", "/runs/orb"):
             self.error(404, "Page not found.")
             return
         exposure = self.path == "/runs/exposure"
@@ -127,6 +127,11 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/runs/earnings":
                 plan, result = analyze_earnings(body)
                 prompt, parent_id, previous = "Pre-earnings IV study", None, {}
+            elif self.path == "/runs/orb":
+                plan, result = analyze_orb_replay(body)
+                plan["kind"] = "orb_replay"
+                prompt = f"{plan['symbol']} · {plan['range_minutes']}-minute opening range breakout"
+                parent_id, previous = None, {}
             elif self.path == "/runs/scenario":
                 plan, result = analyze_scenario(body)
                 prompt, parent_id, previous = "Multi-expiry options scenario", None, {}
