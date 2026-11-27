@@ -69,12 +69,29 @@
           <button type="submit">Model position</button>
         </form>
       </details>
+      <details id="earnings-panel">
+        <summary>Study pre-earnings IV expansion</summary>
+        <form id="earnings-form">
+          <div class="chain-fields">
+            <label>Earnings schedules CSV<input name="events_csv" type="file" accept=".csv,text/csv" required></label>
+            <label>IV snapshots CSV<input name="iv_csv" type="file" accept=".csv,text/csv" required></label>
+            <label>Exchange sessions CSV<input name="sessions_csv" type="file" accept=".csv,text/csv" required></label>
+            <label>Earnings source<input name="event_source" maxlength="200" required></label>
+            <label>IV source<input name="iv_source" maxlength="200" required></label>
+            <label>IV series definition<input name="iv_series" maxlength="200" required></label>
+            <label>Entry sessions before event<input name="entry_sessions" type="number" min="2" max="252" value="10" required></label>
+            <label>Exit sessions before event<input name="exit_sessions" type="number" min="1" max="251" value="1" required></label>
+            <label>Maximum snapshot age (minutes)<input name="max_snapshot_age_minutes" type="number" min="0" max="1440" value="30" required></label>
+          </div>
+          <button type="submit">Run IV study</button>
+        </form>
+      </details>
       <p id="status" role="status"></p>
       <article id="result" hidden>
         <h2 id="result-title"></h2>
         <p id="coverage"></p>
         <dl id="metrics"></dl>
-        <figure>
+        <figure id="result-chart">
           <figcaption id="chart-title"></figcaption>
           <label id="exposure-series-label" for="exposure-series" hidden>Exposure series</label>
           <select id="exposure-series" hidden>
@@ -91,6 +108,10 @@
         <section id="trades" hidden>
           <h3>Simulated trades</h3>
           <div id="trade-table"></div>
+        </section>
+        <section id="earnings-observations" hidden>
+          <h3>Event observations</h3>
+          <div class="table-scroll" id="earnings-table"></div>
         </section>
         <details open><summary>Assumptions</summary><ul id="notes"></ul></details>
         <details><summary>Run evidence and inputs</summary><pre id="evidence"></pre></details>

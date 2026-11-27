@@ -92,6 +92,28 @@ function renderTrades(trades) {
   target.append(table);
 }
 
+function renderEarnings(observations) {
+  const target = byId('earnings-table');
+  if (!observations.length) {
+    target.replaceChildren(item('p', 'No events in this input.'));
+    return;
+  }
+  const table = document.createElement('table');
+  const head = table.createTHead().insertRow();
+  for (const label of ['Symbol', 'Event', 'Entry IV', 'Exit IV', 'IV change (points)', 'Status']) {
+    head.append(item('th', label));
+  }
+  const body = table.createTBody();
+  const iv = value => value === undefined ? '—' : decimal.format(value * 100) + '%';
+  for (const event of observations) {
+    const row = body.insertRow();
+    for (const value of [event.symbol, event.event_id, iv(event.entry_iv), iv(event.exit_iv),
+      event.iv_change_points === undefined ? '—' : decimal.format(event.iv_change_points),
+      event.status.replaceAll('_', ' ')]) row.append(item('td', value));
+  }
+  target.replaceChildren(table);
+}
+
 function select(run) {
   current = run;
   byId('result').hidden = false;
@@ -100,6 +122,7 @@ function select(run) {
   const holdout = plan.kind === 'holdout';
   const exposure = plan.kind === 'exposure';
   const scenario = plan.kind === 'scenario';
+  const earnings = plan.kind === 'earnings';
   byId('result-title').textContent = result.title;
   byId('coverage').textContent = orb ?
     result.coverage.date + ' · ' + result.coverage.regular_minutes + ' one-minute bars · New York time' :
@@ -109,6 +132,9 @@ function select(run) {
     byId('coverage').textContent = result.evidence.as_of + ' · ' +
       result.evidence.contract_count + ' contracts · ' + result.evidence.source;
   }
+  if (earnings) byId('coverage').textContent = plan.iv_series + ' · ' + plan.iv_source;
+  byId('result-chart').hidden = earnings;
+  byId('earnings-observations').hidden = !earnings;
   if (scenario) byId('coverage').textContent = plan.valuation_date + ' · Spot ' + dollars.format(plan.spot);
   byId('follow-up').hidden = !orb;
   byId('trades').hidden = !orb;
@@ -136,6 +162,13 @@ function select(run) {
     ...[['Delta', 'delta'], ['Gamma', 'gamma'], ['Theta / day', 'theta_per_day'],
       ['Vega / IV point', 'vega_per_point']].map(([label, key]) =>
       [label, e.greeks[key] === null ? 'Unavailable' : decimal.format(e.greeks[key])])
+  ] : earnings ? [
+    ['Events measured', e.coverage.measured || 0],
+    ['Events skipped', e.observations.length - (e.coverage.measured || 0)],
+    ['Median IV change (points)', e.median_iv_change_points === null ? 'Unavailable' :
+      decimal.format(e.median_iv_change_points)],
+    ['IV increased', e.fraction_iv_increased === null ? 'Unavailable' :
+      (100 * e.fraction_iv_increased).toFixed(1) + '%']
   ] : [['Entry cash flow', dollars.format(e.entry_cash_flow)],
        ['Maximum P/L', e.maximum_pnl === null ? 'Unbounded' : dollars.format(e.maximum_pnl)],
        ['Minimum P/L', e.minimum_pnl === null ? 'Unbounded' : dollars.format(e.minimum_pnl)],
@@ -150,7 +183,9 @@ function select(run) {
   if (scenario) byId('chart-title').textContent = 'Modeled P/L by underlying price · USD';
   const series = byId('exposure-series');
   series.hidden = byId('exposure-series-label').hidden = !exposure;
-  if (exposure) {
+  if (earnings) {
+    renderEarnings(e.observations);
+  } else if (exposure) {
     series.selectedIndex = 0;
     series.onchange = () => {
       byId('chart-title').textContent = series.selectedOptions[0].textContent + ' by strike · USD';
@@ -245,6 +280,25 @@ byId('scenario-form').onsubmit = event => {
       valuation_date: form.get('valuation_date'), spot: Number(form.get('spot')),
       rate: Number(form.get('rate')) / 100, dividend_yield: Number(form.get('dividend_yield')) / 100,
       volatility_shift: Number(form.get('volatility_shift')) / 100, legs
+    };
+  });
+};
+
+byId('earnings-form').onsubmit = event => {
+  const form = new FormData(event.currentTarget);
+  return submitRun(event, '/runs/earnings', async () => {
+    const fileFields = ['events_csv', 'iv_csv', 'sessions_csv'];
+    const files = fileFields.map(name => form.get(name));
+    if (files.reduce((size, file) => size + file.size, 0) > 1024 * 1024) {
+      throw new Error('Select CSVs with a combined size of at most 1 MiB.');
+    }
+    const csv = await Promise.all(files.map(file => file.text()));
+    return {
+      ...Object.fromEntries(fileFields.map((name, index) => [name, csv[index]])),
+      event_source: form.get('event_source'), iv_source: form.get('iv_source'),
+      iv_series: form.get('iv_series'), entry_sessions: Number(form.get('entry_sessions')),
+      exit_sessions: Number(form.get('exit_sessions')),
+      max_snapshot_age_minutes: Number(form.get('max_snapshot_age_minutes'))
     };
   });
 };

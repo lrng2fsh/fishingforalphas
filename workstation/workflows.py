@@ -7,6 +7,7 @@ from io import StringIO
 import re
 from zoneinfo import ZoneInfo
 
+from earnings_research import run_study as run_earnings_study
 from exposure_research import run_exposure
 from market_data import AssetClass, Instrument
 from option_scenarios import DatedLeg, OptionScenario
@@ -242,3 +243,33 @@ def analyze_scenario(body):
                             "The chart samples underlying prices around the specified spot.",
                             "On the first expiration date, expired legs use intrinsic value and aggregate Greeks are omitted.",
                             "Modeled P/L includes entry fees. Liquidity, early exercise and assignment are outside this model."]}
+
+def analyze_earnings(body):
+    files = ("events_csv", "iv_csv", "sessions_csv")
+    labels = ("event_source", "iv_source", "iv_series")
+    offsets = ("entry_sessions", "exit_sessions", "max_snapshot_age_minutes")
+    if not isinstance(body, dict) or body.keys() != set(files + labels + offsets):
+        raise ValueError("Supply the three CSVs, source labels, IV definition and session offsets.")
+    plan = {"kind": "earnings"}
+    for name in labels:
+        value = body[name]
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= 200:
+            raise ValueError(f"Invalid {name.replace('_', ' ')}.")
+        plan[name] = value.strip()
+    for name in offsets:
+        if type(body[name]) is not int:
+            raise ValueError(f"Invalid {name.replace('_', ' ')}.")
+        plan[name] = body[name]
+    payloads = []
+    for name in files:
+        value = body[name]
+        if not isinstance(value, str) or not value.strip() or value.count("\n") > 12000:
+            raise ValueError(f"Supply {name.replace('_', ' ')} with at most 12,000 data rows.")
+        payloads.append(value.encode())
+    evidence = run_earnings_study(*payloads, **{name: plan[name] for name in labels + offsets})
+    return plan, {"title": "Pre-earnings implied volatility study", "evidence": evidence,
+                  "notes": ["Entry and exit use the configured offsets before the scheduled event session.",
+                            "The study checks schedule and IV availability against each session close.",
+                            "Coverage lists skipped events and their reasons.",
+                            "Changes measure the chosen IV series in volatility points. No position P/L is modeled.",
+                            "Keep the source files. The saved study records their hashes and derived observations."]}

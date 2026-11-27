@@ -59,7 +59,7 @@ svg .series { stroke: var(--accent); stroke-width: 2; fill: none; }
 svg .selected { fill: var(--accent); stroke: #101923; stroke-width: 1.5; }
 svg .fill { fill: #f9bd74; stroke: #101923; stroke-width: 1.5; }
 input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent); }
-#trade-table, pre { overflow: auto; }
+#trade-table, .table-scroll, pre { overflow: auto; }
 table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 th, td { padding: 8px; border-bottom: 1px solid var(--border); text-align: left; }
 details { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 10px; }
