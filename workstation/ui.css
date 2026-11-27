@@ -90,3 +90,5 @@ label[hidden] { display: none; }
 #research-step { max-width: 100%; margin-bottom: 10px; }
 
 #metrics[hidden] { display: none; }
+
+#document-lines li { white-space: pre-wrap; overflow-wrap: anywhere; }

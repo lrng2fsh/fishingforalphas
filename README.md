@@ -152,6 +152,10 @@ to the open after the holding period. Compare event returns with other eligible 
 inspect skipped events in the saved evidence, and retain the original CSV to reproduce the
 run. Returns exclude trading costs and holding windows can overlap.
 
+Attach a UTF-8 `.txt` or `.md` document and ask to inspect a cited line range.
+The workstation saves the selected excerpt and a hash of the full uploaded text. The model
+receives the filename only. Reattach the file to request other lines in a follow-up.
+
 Manual analysis forms remain available when a model is unconfigured. The model can
 also use the chain and earnings engines when the corresponding CSVs are attached to
 the research prompt. Available sources and tools determine which requests can run.
