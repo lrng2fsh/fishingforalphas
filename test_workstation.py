@@ -1,5 +1,6 @@
 import csv
 from datetime import datetime, timedelta
+from decimal import Decimal
 from io import StringIO
 import json
 from pathlib import Path
@@ -121,3 +122,24 @@ class WorkstationTests(TestCase):
             self.assertNotIn("iv_csv", earnings["plan"])
             self.assertEqual([run["id"] for run in Runs(db).list()],
                              [earnings["id"], exposure["id"], custom["id"], options["id"], follow_up["id"], initial["id"]])
+
+    def test_failed_step_blocks_only_its_dependents(self):
+        from workstation.planner import run_research
+
+        planner = Mock(model="fixture-model")
+        planner.propose.return_value = {"steps": [
+            {"tool": "theta_orb", "arguments": {"range_minutes": 15, "fee_bps": 5}},
+            {"tool": "compare_values", "arguments": {
+                "metric": "Cash", "left_label": "Initial", "right_label": "Final", "left": 10000,
+                "right": {"step": 0, "path": ["evidence", "ending_cash"]}}},
+            {"tool": "expiration_payoff", "arguments": {
+                "legs": [["put", 1, "100", "2"]], "multiplier": 100,
+                "fee_per_contract": "0.65", "illustrative": False}},
+        ]}
+        _, result = run_research(planner, "Compare cash and model a put", None,
+                                 Path("/missing/ohlc.csv"), {})
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual([step["status"] for step in result["steps"]],
+                         ["failed", "blocked", "completed"])
+        self.assertEqual(result["steps"][2]["result"]["evidence"]["minimum_pnl"],
+                         Decimal("-200.65"))

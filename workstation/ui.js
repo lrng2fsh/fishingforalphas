@@ -120,7 +120,7 @@ function select(run) {
   const steps = run.plan.kind === 'research' ? run.result.steps : [run];
   const picker = byId('research-step');
   picker.hidden = byId('step-label').hidden = run.plan.kind !== 'research';
-  picker.replaceChildren(...steps.map((step, index) => item('option', (index + 1) + '. ' + step.result.title)));
+  picker.replaceChildren(...steps.map((step, index) => item('option', (index + 1) + '. ' + (step.result?.title || step.tool + ' (' + step.status + ')'))));
   picker.onchange = () => renderResult(run, steps[picker.selectedIndex]);
   picker.onchange();
   renderHistory();
@@ -128,6 +128,15 @@ function select(run) {
 
 function renderResult(run, step) {
   const {result, plan} = step;
+  byId('metrics').hidden = !result;
+  if (!result) {
+    byId('result-title').textContent = step.status === 'blocked' ? 'Step blocked' : 'Step failed';
+    byId('coverage').textContent = step.error;
+    for (const id of ['result-chart', 'trades', 'earnings-observations']) byId(id).hidden = true;
+    byId('notes').replaceChildren();
+    byId('evidence').textContent = JSON.stringify({run_id: run.id, plan: run.plan, step}, null, 2);
+    return;
+  }
   const orb = plan.kind === 'orb';
   const holdout = plan.kind === 'holdout';
   const exposure = plan.kind === 'exposure';
@@ -245,7 +254,8 @@ async function submitRun(event, path, requestBody, onSaved) {
     runs = [run, ...runs].slice(0, 30);
     select(run);
     onSaved?.();
-    byId('status').textContent = 'Research run saved.';
+    byId('status').textContent = run.result.status === 'partial' ? 'Partial research run saved.' :
+      (run.result.status === 'failed' ? 'Research failed. Step details were saved.' : 'Research run saved.');
   } catch (error) {
     byId('status').textContent = error.message;
   } finally {
