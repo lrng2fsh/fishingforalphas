@@ -1,0 +1,122 @@
+# FishingForAlphas product specification
+
+## Product contract
+
+FishingForAlphas is a production-quality, AI-operated quantitative trading workstation.
+The primary entry point is a conversation. A user can supply a question, market, strategy,
+file, or link. The AI resolves the goal and context, composes the workflow, prepares the
+data and tools, runs the analysis, and renders interactive evidence for the decision.
+The user configures accounts and standing permissions once and can override a choice in
+run details. Routine setup, source selection, execution and rendering happen automatically.
+
+The product covers equities, options, futures and crypto, historical and real-time data,
+strategy discovery and validation, portfolio risk, automated paper trading, and eventual
+live broker execution.
+
+## Interaction
+
+- Accept plain-language requests, follow-ups, typed rules, notes, PDFs and research papers,
+  YouTube, Reddit and GitHub links. Retrieve source material when available and retain page,
+  timestamp, post or file references for extracted rules. Identify inaccessible material.
+- Maintain conversation context and versioned strategies. Resolve “this,” “try AMD,” and
+  “double slippage” against the relevant prior run. A rerun records exactly what changed.
+- Infer reversible defaults and display them. Ask when ambiguity would materially change
+  the answer, when credentials or paid access are required, or when an operation needs
+  approval. Show what permission covers and what depends on it.
+- Show progress, gaps, findings and cancellation. If blocked, finish independent work and
+  report what remains. Present requested dates, actual dates and missing coverage before
+  drawing conclusions from a partial backtest.
+
+## Data and external tools
+
+The planner describes inputs with instrument, asset class, venue, time range, resolution,
+fields, and availability constraints. Data adapters advertise coverage. The resolver checks
+access, field quality, timestamps, freshness, cost and user preferences and automatically
+selects eligible sources for each input. One study can combine market and nonmarket data.
+Use ThetaData where applicable and independent feeds for other coverage, including crypto,
+futures and alternative event data. A historical sample supports a reproducible replay;
+longer studies require coverage for the requested period.
+
+Use canonical instrument and time semantics and retain provider-native identity, raw source
+provenance, attribution, timestamps, revisions, timezone, and hashes or version identifiers.
+Account for sessions, corporate actions, futures rolls, crypto funding and options contract
+terms when they affect the request. Preserve point-in-time availability. Keep stable source
+selection within a run and disclose coverage and provider changes. Enforce entitlements
+for ingestion, storage, display and exports.
+
+When asked to apply a repo such as Kronos, inspect its README, entry points, dependencies,
+required weights, input/output schemas and usage terms. Pin the revision, prepare an
+isolated environment, map data, run a small verification job and register the verified input
+and output contract for reuse. Request permission when external execution, data access
+or cost exceeds the user's existing authorization. Third-party code runs with constrained
+resources and scoped data access. Secrets stay outside the model and third-party runtime.
+Provenance includes repository revision, dependency versions and model weights.
+Unsupported repos fail with an actionable reason.
+
+## Research and validation
+
+- Compose typed, validated research plans and run deterministic calculations in appropriate
+  engines. Use the existing ORB research as a reference where useful. Adopt LEAN or other
+  engines where parity checks and capability justify them. The AI interprets tool outputs.
+- Generate and rank candidates when given only a hypothesis or market. Record all tried
+  candidates, search budget, objective, assumptions and rejections. Use relevant benchmarks,
+  chronological holdouts or walk-forward validation, leakage checks and cost sensitivity.
+  Preserve an untouched evaluation period when tuning. “No candidate passed” is a result.
+- Simulate instrument-appropriate orders and fills. Expose fees, spreads, liquidity,
+  slippage, risk and execution assumptions. Surface limitations such as missing quotes,
+  survivorship bias, overlapping observations, and unknown model training cutoffs.
+- Support multi-leg options scenario P/L and Greeks, GEX, vanna, charm, centroid convergence,
+  historical SPX pinning studies, ORB, point-in-time pre-earnings IV research, multi-asset
+  backtesting, ML forecasting, portfolio and hedge analysis, and performance attribution.
+- Track strategies, experiments and runs with versions and immutable evidence sufficient
+  for reproduction. Keep forecasts on nontradable indices distinct from trading signals
+  tested on specified instruments. For historical execution, record contract and fill.
+
+## Workspace and deployment
+
+The conversation drives a workspace assembled from versioned interactive result components.
+The AI selects chart, table, heatmap, replay, comparison, or scenario controls according to
+the question. These components receive typed data from the research tools. Charts and P/L
+must trace to the underlying records. Follow-ups update the evidence and retain prior runs.
+Expose source data, assumptions and limitations through drill-down. Use a professional
+chart-first design with readable defaults for desktop and usable layouts on smaller screens.
+
+Provide portfolio positions, journal, risk controls, hedges and attribution. Deployment
+reviews should show out-of-sample evidence, downside, execution sensitivity, open gaps
+and monitoring criteria. Paper deployment and eventual live deployment each require
+explicit authorization for the strategy and destination. Implement durable order and fill
+state, idempotency, limits, reconciliation, audit and stop controls before broker execution.
+Protect tenant data and provider credentials, enforce quotas, instrument workload health,
+and verify entitlement and recovery behavior before a commercial release. Service
+boundaries follow workload and operational needs.
+
+## Acceptance scenarios
+
+| Request | Observable evidence |
+| --- | --- |
+| “Buy NVDA when the moon is half full” | Resolve first and last quarter, obtain lunar timestamps and NVDA prices, align events to trading sessions, and render holding-period comparisons against a baseline with sample sizes and uncertainty. |
+| “Find a valid strategy for SOL” | Select data and a venue, generate candidates, account for costs, reserve later data, and show surviving rules or explain why no candidate passed. |
+| “Run a Fibonacci pullback on /ES from 2022 to 2025” | Resolve swing confirmation and trade rules, obtain contracts, handle rolls and dates, and render annotated fills, after-cost metrics and coverage gaps. |
+| “Backtest this video on SPY” or “replicate this PDF on /MES” | Extract and cite rules, surface material gaps, match data and execution semantics, and display trades and assumptions with source links. |
+| “Apply this Kronos repo to SPX” | Inspect and wire up the pinned repo on demand, obtain approval when needed, map data, verify the adapter, compare forecasts with baselines and show errors by horizon. |
+| “Is my pre-earnings ratio double diagonal ready to paper trade?” | Reuse saved rules, retrieve point-in-time data, show out-of-sample P/L, spreads and adverse fills, worst trades and evidence gaps, and leave execution pending authorization. |
+
+## Delivery sequence and verification
+
+1. Prove prompt to data to engine to interactive workspace with a real ThetaData sample
+   replay. Verify real prices, explicit assumptions, trade trace, coverage and a follow-up.
+   Add a second workflow to verify that the UI can render a different result from the same
+   conversation entry point. Record what the sample can support.
+2. Verify automatic routing with a separate crypto source and cross-source event study.
+   Add document and link ingestion, durable strategy and run history, candidate search
+   and chronological validation. Test unavailable data, failures and cancellation.
+3. Verify on-demand repo execution in isolation. Extend instrument and strategy coverage,
+   options replay, portfolio risk, attribution and paper execution with reconciliation.
+4. Verify production isolation, entitlement, audit, recovery and operational controls.
+   Add approved live broker capabilities when order and risk acceptance gates pass.
+
+Track status against this spec in each milestone. Check changes with automated tests,
+at least one normal-entry-point integration run where feasible, and UI verification for
+interactive work. Use real sample data when available and label illustrative fixtures.
+Record material product decisions here when they change. Choose ordinary implementation
+details directly and surface only questions that change scope, meaning, cost or authorization.
