@@ -20,7 +20,7 @@ function drawChart(points, kind, trades) {
   chart.replaceChildren();
   const isOrb = kind === 'orb';
   const percent = kind === 'crypto_event';
-  const timed = isOrb || kind === 'holdout' || percent;
+  const timed = isOrb || kind === 'orb_replay' || kind === 'holdout' || percent;
   const dateLabel = value => new Date(value).toISOString().slice(0, 10);
   const xValues = points.map(([x]) => timed ? Date.parse(x) : Number(x));
   const yValues = points.map(([, y]) => Number(y));
@@ -72,11 +72,17 @@ function drawChart(points, kind, trades) {
   inspect.oninput();
 }
 
-function renderTrades(trades) {
+const exchangeDateTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', hour12: false
+});
+
+function renderTrades(trades, multipleSessions = false) {
+  const formatTime = multipleSessions ? exchangeDateTime : exchangeTime;
   const target = byId('trade-table');
   target.replaceChildren();
   if (!trades.length) {
-    target.append(item('p', 'No qualifying breakout in this session.'));
+    target.append(item('p', multipleSessions ? 'No qualifying breakouts in the supplied sessions.' : 'No qualifying breakout in this session.'));
     return;
   }
   const table = document.createElement('table');
@@ -87,8 +93,8 @@ function renderTrades(trades) {
   const body = table.createTBody();
   for (const trade of trades) {
     const row = body.insertRow();
-    for (const value of [exchangeTime.format(Date.parse(trade.entry_at)), dollars.format(trade.entry_price),
-      exchangeTime.format(Date.parse(trade.exit_at)), dollars.format(trade.exit_price),
+    for (const value of [formatTime.format(Date.parse(trade.entry_at)), dollars.format(trade.entry_price),
+      formatTime.format(Date.parse(trade.exit_at)), dollars.format(trade.exit_price),
       dollars.format(trade.fees), dollars.format(trade.pnl)]) row.append(item('td', value));
   }
   target.append(table);
@@ -194,6 +200,7 @@ function renderResult(run, step) {
     return;
   }
   const orb = plan.kind === 'orb';
+  const orbReplay = plan.kind === 'orb_replay';
   const holdout = plan.kind === 'holdout';
   const exposure = plan.kind === 'exposure';
   const scenario = plan.kind === 'scenario';
@@ -207,6 +214,13 @@ function renderResult(run, step) {
     result.coverage.date + ' · ' + result.coverage.regular_minutes + ' one-minute bars · New York time' :
     (holdout ? result.coverage.start + ' to ' + result.coverage.end_exclusive + ' (exclusive) · ' +
       result.coverage.days + ' daily bars · Coinbase Exchange' : (plan.illustrative === true || result.title.startsWith('Example') ? 'Illustrative scenario · USD' : 'User-supplied premiums · USD'));
+  if (orbReplay) {
+    const dates = result.evidence.session_end_equity;
+    const first = dates[0].session_close.slice(0, 10);
+    const last = dates.at(-1).session_close.slice(0, 10);
+    byId('coverage').textContent = (first === last ? first : first + ' to ' + last) +
+      ' UTC · ' + dates.length + ' sessions · ' + plan.interval_minutes + '-minute bars · ' + plan.source;
+  }
   if (exposure) {
     byId('coverage').textContent = result.evidence.as_of + ' · ' +
       result.evidence.contract_count + ' contracts · ' + result.evidence.source;
@@ -227,12 +241,13 @@ function renderResult(run, step) {
   byId('result-chart').hidden = earnings || comparison || documentExcerpt || (eventStudy && !result.chart.length);
   byId('earnings-observations').hidden = !earnings;
   if (scenario) byId('coverage').textContent = plan.valuation_date + ' · Spot ' + dollars.format(plan.spot);
-  byId('trades').hidden = !orb;
+  byId('trades').hidden = !(orb || orbReplay);
   const e = result.evidence;
-  const metrics = orb ? [
+  const metrics = (orb || orbReplay) ? [
     ['Net P/L', dollars.format(e.ending_cash - e.initial_cash)],
     ['Trades', e.trades.length], ['Opening range', plan.range_minutes + ' min'],
-    ['Fees per side', plan.fee_bps + ' bps']
+    ['Fees per side', plan.fee_bps + ' bps'],
+    ...(orbReplay ? [['Session-end drawdown', (e.session_end_max_drawdown * 100).toFixed(2) + '%']] : [])
   ] : holdout ? [
     ['Holdout return', (e.holdout.return * 100).toFixed(2) + '%'],
     ['Holdout drawdown', (e.holdout.max_drawdown * 100).toFixed(2) + '%'],
@@ -280,6 +295,7 @@ function renderResult(run, step) {
   }));
   byId('chart-title').textContent = orb ? 'Minute closes by bar start · USD (markers show simulated fills)' :
     (holdout ? 'Holdout equity by candle start · USD' : 'Expiration P/L by underlying price · USD');
+  if (orbReplay) byId('chart-title').textContent = 'Session-end equity · USD';
   if (eventStudy) byId('chart-title').textContent = 'Event return by UTC entry date · %';
   if (scenario) byId('chart-title').textContent = 'Modeled P/L by underlying price · USD';
   const series = byId('exposure-series');
@@ -296,7 +312,7 @@ function renderResult(run, step) {
   } else if (!comparison && !documentExcerpt && (!eventStudy || result.chart.length)) {
     drawChart(result.chart, plan.kind, orb ? e.trades : []);
   }
-  if (orb) renderTrades(e.trades);
+  if (orb || orbReplay) renderTrades(e.trades, orbReplay);
   byId('notes').replaceChildren(...result.notes.map(note => item('li', note)));
   const {chart, ...evidence} = result;
   byId('evidence').textContent = JSON.stringify({run_id: run.id, parent_id: run.parent_id,
