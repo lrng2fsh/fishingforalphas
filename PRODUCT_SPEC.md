@@ -118,6 +118,22 @@ direction and refine it against the first working screen.
   follow-up. Verify that two questions produce materially different evidence layouts before
   calling the adaptive workspace complete.
 
+### Customer release gate
+
+- A new user can start with a clearly labeled sample, connect their own data from settings,
+  and run a first study without knowing which provider or engine to choose. Explain data
+  access or cost at the point where the user needs to make a decision.
+- Use one component library and visual language across onboarding, conversation, results,
+  settings, and account screens. Give every visible control a supported action or a clear
+  availability state. Use customer-facing language in status and error messages.
+- Let users reopen saved runs, inspect the evidence behind conclusions, and continue with
+  a follow-up. Long-running work shows meaningful progress and offers cancellation when
+  supported. Partial coverage and provider errors explain the impact and how to recover.
+- Before release, observe first-time users completing a sample study and finding the
+  assumptions and trade evidence without coaching. Verify desktop and mobile layouts,
+  keyboard navigation, screen-reader labels, and contrast. Resolve issues that block
+  understanding or completion before shipping.
+
 ## Acceptance scenarios
 
 | Request | Observable evidence |
