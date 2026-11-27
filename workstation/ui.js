@@ -139,8 +139,29 @@ byId('download-run').onclick = () => {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
+function renderHoldoutFees(rows) {
+  byId('holdout-fees').hidden = !rows?.length;
+  const labels = {no_fees: 'No fees', requested_fees: 'Requested fees', double_fees: 'Double fees'};
+  const percent = value => (value * 100).toFixed(2) + '%';
+  byId('holdout-fee-rows').replaceChildren(...(rows || []).map(row => {
+    const tr = document.createElement('tr');
+    const label = item('th', labels[row.scenario] || row.scenario);
+    label.scope = 'row';
+    tr.append(label, item('td', decimal.format(row.fee_bps_per_side)));
+    if (row.unavailable) {
+      const reason = item('td', row.unavailable);
+      reason.colSpan = 2;
+      tr.append(reason);
+    } else {
+      tr.append(item('td', percent(row.return)), item('td', percent(row.max_drawdown)));
+    }
+    return tr;
+  }));
+}
+
 function renderResult(run, step) {
   const {result, plan} = step;
+  renderHoldoutFees(plan?.kind === 'holdout' ? result?.evidence.holdout_fee_sensitivity : null);
   byId('metrics').hidden = !result;
   if (!result) {
     byId('result-title').textContent = step.status === 'blocked' ? 'Step blocked' : 'Step failed';
