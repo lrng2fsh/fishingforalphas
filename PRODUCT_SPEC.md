@@ -27,6 +27,18 @@ live broker execution.
   report what remains. Present requested dates, actual dates and missing coverage before
   drawing conclusions from a partial backtest.
 
+## AI evaluations and research history
+
+From the first build, maintain a regression suite for unfamiliar cross-source requests,
+ambiguous follow-ups, provider outages and unsupported strategies. Verify the research
+plan, data routing, calculations and rendered evidence against known expectations.
+Run these checks when models, tools or routing change. Verify that partial and failed
+runs disclose their limits and that conclusions trace to actual engine outputs.
+
+Track datasets, date windows, strategy versions and variants tested across conversations.
+When results from a holdout inform later tuning or selection, flag that window as
+previously inspected. Require fresh evaluation data for a new out-of-sample claim.
+
 ## Data and external tools
 
 The planner describes inputs with instrument, asset class, venue, time range, resolution,
@@ -134,6 +146,25 @@ direction and refine it against the first working screen.
   keyboard navigation, screen-reader labels, and contrast. Resolve issues that block
   understanding or completion before shipping.
 
+### First customer release
+
+Ship a research release when first-time users can ask a question, have the AI find data
+and run the study, inspect and save the evidence, reopen it, and request a follow-up.
+Verify this with two materially different workflows whose evidence requires different
+interactive layouts. Paper and live trading follow their own release gates.
+
+### Costs and account lifecycle
+
+Before paid beta, track model, data and compute usage per run and enforce customer
+spending limits. Estimate cost when available and pause before exceeding the authorized
+budget. Request approval to continue and preserve completed evidence when work stops.
+
+Before customer release, define retention, export and deletion for provider
+disconnection, revoked data access and account closure. Explain which saved runs
+remain viewable and why. Apply entitlements to retained evidence and exports.
+Revoke connector access on disconnection and verify deletion across source files,
+search indexes and derived records under the applicable retention policy.
+
 ## Governance and authorization
 
 The AI may autonomously pursue authorized trading research using public information and
@@ -240,6 +271,18 @@ limits require fresh approval. Paper results and approval carry forward as evide
   for each supported capability. Test partial fills, duplicate submissions, restart
   recovery, reconciliation, stale data, risk limits, and emergency controls. Verify
   that saving a strategy or authorizing paper trading cannot activate live orders.
+
+### Execution monitoring and account-wide risk
+
+Before automated paper trading, let users subscribe to fills, strategy pauses, stale
+data and risk-limit events. Alerts identify the affected strategy and account and
+link to the relevant evidence and available controls.
+
+Before live trading, enforce shared exposure, position and loss limits across
+strategies in the same account. Verify that simultaneous orders cannot each pass
+individually while breaching an aggregate limit. Compare realized fills and slippage
+with paper and backtest assumptions. Define drift thresholds and when they trigger
+an alert or pause new orders.
 
 ## Acceptance scenarios
 
