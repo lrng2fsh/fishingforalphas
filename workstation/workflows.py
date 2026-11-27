@@ -144,6 +144,23 @@ def theta_orb(plan, sample_path):
                       "Fractional shares and all available cash. Quote spreads and market impact are unmodeled.",
                       "Single-session replay is insufficient to judge strategy performance."]}
 
+def analyze_orb_replay(body):
+    bars = body["bars_csv"].encode()
+    sessions = body["sessions_csv"].encode()
+    plan = {key: value for key, value in body.items() if key not in ("bars_csv", "sessions_csv")}
+    evidence = run_orb(bars, sessions, **plan)
+    return plan, {
+        "title": f'{evidence["symbol"]} · opening range breakout',
+        "evidence": evidence,
+        "chart": [[row["session_close"], row["equity"]] for row in evidence["session_end_equity"]],
+        "notes": [
+            "Long only, at most one trade per session. Next-bar open entry and final-bar open exit are simulated fill proxies.",
+            "Fractional shares and all available cash. Quote spreads and market impact are unmodeled.",
+            "Drawdown uses session-end equity.",
+        ],
+    }
+
+
 def analyze_chain(body):
     """Validate browser chain inputs and save derived evidence with source provenance."""
     required = {"underlying", "source", "as_of", "positioning", "spot", "chain_csv"}
