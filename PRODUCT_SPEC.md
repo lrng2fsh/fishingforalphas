@@ -191,6 +191,40 @@ offer an authorized source or an analysis using data already available.
   requests still work, tenants cannot access each other's data, and tool policy failures
   deny the action. Include approval scope and paper/live destination checks in regression tests.
 
+## Web security release gate
+
+Apply these controls from the first internet-facing deployment, including previews used
+by customers. Use [OWASP ASVS](https://owasp.org/projects/ASVS/) as the web verification
+baseline. Maintain a threat model covering accounts, tenant data, AI tools, external content,
+provider credentials, and broker actions. Review it as new capabilities are enabled.
+
+- Use a managed identity provider, secure session cookies, session revocation, and MFA
+  for administrators. Require step-up authentication for high-impact actions such as
+  granting live broker access. Verify session expiry, recovery, CSRF protection where
+  applicable, and account and administrative role boundaries.
+- Authorize every customer resource on the server, including conversations, background
+  jobs, knowledge retrieval, saved portfolios, exports, and streaming updates. Bind jobs
+  and downloads to the authenticated tenant. Use short-lived scoped download links where
+  appropriate. Test cross-tenant reads and writes across APIs, search, and job results.
+- Require TLS and encryption at rest. Keep provider and broker credentials in a managed
+  secret store. Scope, rotate, and revoke access. Keep secrets out of model context,
+  research workers, browser payloads, and logs. Separate production from development.
+- Treat pasted URLs, uploads, research reports, and AI output as untrusted. Restrict
+  server-side fetches to approved destinations and validate redirects. Prevent access to
+  private networks and cloud metadata. Limit file sizes and parsing resources. Isolate
+  file parsing and external repo execution with no access to application secrets or
+  unrestricted outbound network access. Render AI output as typed components with safe
+  text and URLs, and enforce a restrictive browser content security policy.
+- Use dependency and secret scanning, reviewed deployment changes, and separate service
+  identities. Apply rate limits and quotas to login, uploads, AI requests, and research
+  jobs. Monitor policy denials and security events and verify incident response, credential
+  revocation, and backup restoration before release.
+- Run automated negative authorization and isolation tests in CI. Before customer launch,
+  independently review the web and AI tool boundaries, including prompt injection,
+  unauthorized tool dispatch, and credential exposure. Resolve critical and high-risk
+  findings before launch and repeat relevant checks when adding providers, tools,
+  or broker capabilities.
+
 ## Research knowledge base
 
 The AI builds a private, persistent knowledge base as users upload strategies and conduct
