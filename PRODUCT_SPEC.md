@@ -160,6 +160,33 @@ offer an authorized source or an analysis using data already available.
   requests still work, tenants cannot access each other's data, and tool policy failures
   deny the action. Include approval scope and paper/live destination checks in regression tests.
 
+## Research knowledge base
+
+The AI builds a private, persistent knowledge base as users upload strategies and conduct
+research. It retrieves relevant knowledge automatically in later conversations and uses it
+to formulate tests, compare strategies, and avoid repeating failed experiments. Retrieval
+and verified research outcomes provide the initial learning mechanism.
+
+- On ingest, retain permitted source material or a reference, source version, and precise
+  citations such as PDF pages, transcript timestamps, or repository revisions and lines.
+  Extract searchable strategy rules, instruments, timeframes, assumptions, variants, and
+  unresolved questions. Repeated ingestion of the same version should reuse the record.
+- Link extracted claims, AI interpretations, user corrections, and test findings to the
+  supporting passages or run records. Mark each claim by evidence type and validation
+  status. Preserve contradictory findings, and record the dataset, period, costs, rules,
+  and limits of any test that supports a finding.
+- Add positive and negative research findings as runs finish. Preserve versions and user
+  edits, and mark superseded or stale findings so old evidence cannot silently override
+  corrections. Let users inspect, edit, remove, and export what the AI has retained.
+- Apply tenant and user access rules to source files, search indexes, retrieval, and
+  derived records. Respect source usage rights. Sharing across users requires explicit
+  authorization, and uploaded content does not grant tool permissions. Removal excludes
+  deleted material from future retrieval and clears derived search entries.
+- Verify that uploading a guru's strategy yields a cited, editable record. In a new
+  conversation, asking about the strategy should retrieve its rules, show open questions,
+  and surface any relevant backtest findings. Verify that a later correction is used and
+  another tenant cannot retrieve the record.
+
 ## Acceptance scenarios
 
 | Request | Observable evidence |
