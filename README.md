@@ -103,3 +103,41 @@ python -m paper_ledger paper.sqlite portfolio --time 2026-01-16T21:00:00Z --mark
 
 The commands above use an illustrative fill. The
 [paper journal rules](docs/research-foundation.md#paper-journal) cover the ledger's scope.
+
+## Conversational research workstation
+
+Run the local workstation with Python 3.12. It uses the standard library and binds to
+loopback. Keep the SQLite file and data outside the source tree.
+
+```sh
+python -m workstation --db /path/to/research.sqlite --theta-sample /path/to/td_sample/STOCK/ohlc.csv
+```
+
+Open [the workstation](http://127.0.0.1:8765). Get the original sample from
+[ThetaData](https://thetadata.net/docs/Articles/Getting-Started/Sample-Data.html).
+The expected input is the extracted stock minute OHLC file. The workspace assumes
+exchange-local bar open timestamps and bar-close availability. It replays one complete
+regular session. The sample does not identify its ticker in the CSV.
+
+- **Replay the ThetaData sample with a 15-minute ORB** displays observed closes, simulated
+  fills, coverage, costs and assumptions.
+- **Use a 30-minute range** or **Double fees** changes the selected replay and saves a new
+  run with the parent ID and changed inputs. A changed sample hash requires a fresh replay.
+- **Show an example options payoff** shows an interactive single-expiry call spread with
+  illustrative legs and commissions. This workflow can run without the sample file.
+
+The latest 30 completed runs appear in the sidebar and survive restarts. Run evidence
+records the raw sample hash, normalized input hashes, plan and output. To reproduce a
+replay, retain the original vendor file and the code revision. Vendor data is supplied
+locally by the operator.
+
+The workstation currently uses a bounded prompt parser and a local single-user workflow.
+General model-assisted planning, additional data providers, and customer release gates
+are tracked in [the product specification](PRODUCT_SPEC.md).
+
+Use **SOL holdout** to run a daily spot crypto study from Coinbase Exchange. To change
+the pair or dates, enter a prompt such as
+`Test SOL-USD from 2025-08-01 to 2025-12-01 with holdout from 2025-10-01`.
+The workflow requires network access and up to 299 completed UTC daily candles.
+It reports coverage gaps, chooses among 5-, 10- and 20-day SMA rules using training data,
+and displays holdout equity and buy-and-hold comparison. The end date is exclusive.

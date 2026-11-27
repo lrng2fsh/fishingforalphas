@@ -1,0 +1,190 @@
+const byId = id => document.getElementById(id);
+const dollars = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'});
+const decimal = new Intl.NumberFormat('en-US', {maximumFractionDigits: 4});
+const exchangeTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false
+});
+let runs = [];
+let current = null;
+let pending = false;
+
+function item(tag, value) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  return element;
+}
+
+function drawChart(points, kind, trades) {
+  const chart = byId('chart');
+  chart.replaceChildren();
+  const isOrb = kind === 'orb';
+  const timed = isOrb || kind === 'holdout';
+  const dateLabel = value => new Date(value).toISOString().slice(0, 10);
+  const xValues = points.map(([x]) => timed ? Date.parse(x) : Number(x));
+  const yValues = points.map(([, y]) => Number(y));
+  const xMin = xValues[0], xMax = xValues.at(-1);
+  const yMin = Math.min(...yValues), yMax = Math.max(...yValues);
+  const xPos = x => 86 + (x - xMin) / (xMax - xMin || 1) * 650;
+  const yPos = y => 220 - (y - yMin) / (yMax - yMin || 1) * 192;
+  function svg(tag, attrs, title) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([name, value]) => node.setAttribute(name, value));
+    if (title) node.textContent = title;
+    chart.append(node);
+    return node;
+  }
+  for (let tick = 0; tick <= 4; tick++) {
+    const value = yMin + (yMax - yMin) * tick / 4;
+    const y = 220 - tick * 48;
+    svg('line', {x1: 86, x2: 736, y1: y, y2: y, class: 'grid'});
+    svg('text', {x: 80, y: y + 4, 'text-anchor': 'end'}, decimal.format(value));
+  }
+  for (const ratio of [0, .25, .5, .75, 1]) {
+    const x = xMin + ratio * (xMax - xMin);
+    svg('text', {x: xPos(x), y: 245, 'text-anchor': 'middle'},
+        isOrb ? exchangeTime.format(x) : (timed ? dateLabel(x) : decimal.format(x)));
+  }
+  svg('polyline', {class: 'series', points: xValues.map((x, i) =>
+    [xPos(x), yPos(yValues[i])].join(',')).join(' ')});
+  for (const trade of trades) {
+    for (const side of ['entry', 'exit']) {
+      const marker = svg('circle', {class: 'fill', r: 5, cx: xPos(Date.parse(trade[side + '_at'])),
+        cy: yPos(trade[side + '_price'])});
+      const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+      title.textContent = side + ' at ' + dollars.format(trade[side + '_price']);
+      marker.append(title);
+    }
+  }
+  const cursor = svg('circle', {class: 'selected', r: 5});
+  const inspect = byId('inspect');
+  inspect.max = points.length - 1;
+  inspect.value = 0;
+  inspect.oninput = () => {
+    const index = Number(inspect.value);
+    const [x, y] = points[index];
+    cursor.setAttribute('cx', xPos(xValues[index]));
+    cursor.setAttribute('cy', yPos(yValues[index]));
+    byId('point').textContent = (isOrb ? exchangeTime.format(Date.parse(x)) + ' ET' :
+      (timed ? dateLabel(x) + ' UTC' : 'Spot ' + dollars.format(x))) + ' · ' + dollars.format(y);
+  };
+  inspect.oninput();
+}
+
+function renderTrades(trades) {
+  const target = byId('trade-table');
+  target.replaceChildren();
+  if (!trades.length) {
+    target.append(item('p', 'No qualifying breakout in this session.'));
+    return;
+  }
+  const table = document.createElement('table');
+  const head = table.createTHead().insertRow();
+  for (const label of ['Entry (ET)', 'Entry price', 'Exit (ET)', 'Exit price', 'Fees', 'P/L']) {
+    head.append(item('th', label));
+  }
+  const body = table.createTBody();
+  for (const trade of trades) {
+    const row = body.insertRow();
+    for (const value of [exchangeTime.format(Date.parse(trade.entry_at)), dollars.format(trade.entry_price),
+      exchangeTime.format(Date.parse(trade.exit_at)), dollars.format(trade.exit_price),
+      dollars.format(trade.fees), dollars.format(trade.pnl)]) row.append(item('td', value));
+  }
+  target.append(table);
+}
+
+function select(run) {
+  current = run;
+  byId('result').hidden = false;
+  const {result, plan} = run;
+  const orb = plan.kind === 'orb';
+  const holdout = plan.kind === 'holdout';
+  byId('result-title').textContent = result.title;
+  byId('coverage').textContent = orb ?
+    result.coverage.date + ' · ' + result.coverage.regular_minutes + ' one-minute bars · New York time' :
+    (holdout ? result.coverage.start + ' to ' + result.coverage.end_exclusive + ' (exclusive) · ' +
+      result.coverage.days + ' daily bars · Coinbase Exchange' : 'Illustrative scenario · USD');
+  byId('follow-up').hidden = !orb;
+  byId('trades').hidden = !orb;
+  const e = result.evidence;
+  const metrics = orb ? [
+    ['Net P/L', dollars.format(e.ending_cash - e.initial_cash)],
+    ['Trades', e.trades.length], ['Opening range', plan.range_minutes + ' min'],
+    ['Fees per side', plan.fee_bps + ' bps']
+  ] : holdout ? [
+    ['Holdout return', (e.holdout.return * 100).toFixed(2) + '%'],
+    ['Holdout drawdown', (e.holdout.max_drawdown * 100).toFixed(2) + '%'],
+    ['Buy and hold', (e.holdout_buy_and_hold_return * 100).toFixed(2) + '%'],
+    ['Selected window', e.selected_window + ' days'], ['Holdout bars', e.holdout_bar_count]
+  ] : [['Entry cash flow', dollars.format(e.entry_cash_flow)],
+       ['Maximum P/L', e.maximum_pnl === null ? 'Unbounded' : dollars.format(e.maximum_pnl)],
+       ['Minimum P/L', e.minimum_pnl === null ? 'Unbounded' : dollars.format(e.minimum_pnl)],
+       ['Breakeven', e.breakeven_prices.map(p => dollars.format(p)).join(', ') || 'None']];
+  byId('metrics').replaceChildren(...metrics.map(([key, value]) => {
+    const group = document.createElement('div');
+    group.append(item('dt', key), item('dd', value));
+    return group;
+  }));
+  byId('chart-title').textContent = orb ? 'Minute closes by bar start · USD (markers show simulated fills)' :
+    (holdout ? 'Holdout equity by candle start · USD' : 'Expiration P/L by underlying price · USD');
+  drawChart(result.chart, plan.kind, orb ? e.trades : []);
+  if (orb) renderTrades(e.trades);
+  byId('notes').replaceChildren(...result.notes.map(note => item('li', note)));
+  const {chart, ...evidence} = result;
+  byId('evidence').textContent = JSON.stringify({...run, result: evidence}, null, 2);
+  renderHistory();
+}
+
+function renderHistory() {
+  byId('history-empty').hidden = runs.length > 0;
+  byId('history').replaceChildren(...runs.map(run => {
+    const entry = document.createElement('li');
+    const button = item('button', run.prompt);
+    button.setAttribute('aria-current', String(run.id === current?.id));
+    button.onclick = () => { select(run); byId('status').textContent = ''; };
+    entry.append(button);
+    return entry;
+  }));
+}
+
+document.querySelectorAll('[data-prompt]').forEach(button => {
+  button.onclick = () => {
+    byId('prompt').value = button.dataset.prompt;
+    byId('prompt').focus();
+  };
+});
+
+byId('composer').onsubmit = async event => {
+  event.preventDefault();
+  if (pending) return;
+  const submit = event.submitter || event.currentTarget.querySelector('[type=submit]');
+  pending = true;
+  submit.disabled = true;
+  byId('status').textContent = 'Running research…';
+  try {
+    const response = await fetch('/runs', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt: byId('prompt').value, parent_id: current?.id})
+    });
+    const run = await response.json();
+    if (!response.ok) throw new Error(run.error || 'Run failed.');
+    runs = [run, ...runs].slice(0, 30);
+    select(run);
+    byId('prompt').value = '';
+    byId('status').textContent = 'Research run saved.';
+  } catch (error) {
+    byId('status').textContent = error.message;
+  } finally {
+    pending = false;
+    submit.disabled = false;
+  }
+};
+
+fetch('/runs').then(response => {
+  if (!response.ok) throw new Error('History could not be loaded.');
+  return response.json();
+}).then(history => {
+  const existing = new Set(runs.map(run => run.id));
+  runs = [...runs, ...history.filter(run => !existing.has(run.id))].slice(0, 30);
+  if (runs.length && !current) select(runs[0]);
+  else renderHistory();
+}).catch(error => { byId('status').textContent = error.message; });

@@ -1,0 +1,73 @@
+import csv
+from datetime import datetime, timedelta
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+from unittest import TestCase
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from workstation.__main__ import Runs, Workstation
+from workstation.workflows import normalize_theta
+
+
+def sample(minutes):
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("timestamp", "open", "high", "low", "close"))
+    start = datetime(2025, 8, 19, 9, 30)
+    for minute in range(minutes):
+        timestamp = start + timedelta(minutes=minute)
+        price = 100 if minute < 15 else 102
+        writer.writerow((timestamp.isoformat(), price, price, price, price))
+    return output.getvalue().encode()
+
+
+class WorkstationTests(TestCase):
+    def test_incomplete_session_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "all 390 minutes"):
+            normalize_theta(sample(389))
+
+    def test_http_run_follow_up_and_options_history(self):
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "runs.sqlite"
+            theta = Path(directory) / "ohlc.csv"
+            theta.write_bytes(sample(391))
+            with Workstation(0, db, theta) as server:
+                thread = Thread(target=server.serve_forever)
+                thread.start()
+                self.addCleanup(thread.join)
+                origin = f"http://127.0.0.1:{server.server_port}"
+
+                def post(prompt, parent=None):
+                    request = Request(
+                        origin + "/runs", json.dumps({"prompt": prompt, "parent_id": parent}).encode(),
+                        {"Origin": origin, "Content-Type": "application/json"},
+                    )
+                    with urlopen(request, timeout=3) as response:
+                        self.assertEqual(response.status, 201)
+                        return json.load(response)
+
+                try:
+                    with urlopen(origin, timeout=3) as response:
+                        self.assertIn(b"Research workstation", response.read())
+                    initial = post("Replay the ThetaData sample with a 15-minute ORB")
+                    follow_up = post("Use a 30-minute range", initial["id"])
+                    options = post("Show an example options payoff", follow_up["id"])
+                    with self.assertRaises(HTTPError) as failure:
+                        post("Backtest NVDA on a different date", initial["id"])
+                    self.assertEqual(failure.exception.code, 422)
+                    failure.exception.close()
+                finally:
+                    server.shutdown()
+
+            self.assertEqual(initial["result"]["coverage"]["regular_minutes"], 390)
+            self.assertEqual(initial["result"]["evidence"]["trades"][0]["entry_price"], 102)
+            self.assertEqual(follow_up["changes"], {"range_minutes": 30})
+            self.assertEqual(follow_up["parent_id"], initial["id"])
+            self.assertEqual(follow_up["result"]["evidence"]["trades"], [])
+            self.assertEqual(options["result"]["evidence"]["maximum_pnl"], "748.70")
+            self.assertEqual([run["id"] for run in Runs(db).list()],
+                             [options["id"], follow_up["id"], initial["id"]])
