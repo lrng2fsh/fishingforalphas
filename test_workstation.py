@@ -34,6 +34,32 @@ class WorkstationTests(TestCase):
         with self.assertRaisesRegex(ValueError, "all 390 minutes"):
             normalize_theta(sample(389))
 
+    def test_http_saved_run_lookup_beyond_recent_history(self):
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "runs.sqlite"
+            original = {"id": f"{0:032x}", "result": {"evidence": [1, 2, 3]}}
+            runs = Runs(db)
+            runs.save(original)
+            for index in range(1, 31):
+                runs.save({"id": f"{index:032x}"})
+            with Workstation(0, db, None) as server:
+                thread = Thread(target=server.serve_forever)
+                thread.start()
+                origin = f"http://127.0.0.1:{server.server_port}"
+                try:
+                    with urlopen(origin + "/runs", timeout=3) as response:
+                        self.assertNotIn(original, json.load(response))
+                    with urlopen(origin + "/runs/" + original["id"], timeout=3) as response:
+                        self.assertEqual(json.load(response), original)
+                    for target in ("/runs/unknown", "/runs/" + "f" * 32):
+                        with self.assertRaises(HTTPError) as failure:
+                            urlopen(origin + target, timeout=3)
+                        with failure.exception as response:
+                            self.assertEqual(response.code, 404)
+                finally:
+                    server.shutdown()
+                    thread.join()
+
     def test_http_run_follow_up_and_options_history(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "runs.sqlite"
