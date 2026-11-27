@@ -98,6 +98,7 @@ python -m paper_ledger paper.sqlite init --cash 10000.00
 python -m paper_ledger paper.sqlite fill --id demo-buy --time 2026-01-16T15:30:00Z \
   --symbol DEMO --side buy --quantity 10 --price 50.00 --fee 0.65
 python -m paper_ledger paper.sqlite journal
+python -m paper_ledger paper.sqlite portfolio --time 2026-01-16T21:00:00Z --mark DEMO 52.00
 ```
 
 The commands above use an illustrative fill. The
