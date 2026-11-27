@@ -14,10 +14,13 @@ function item(tag, value) {
   return element;
 }
 
-function drawChart(points, isOrb, trades) {
+function drawChart(points, kind, trades) {
   const chart = byId('chart');
   chart.replaceChildren();
-  const xValues = points.map(([x]) => isOrb ? Date.parse(x) : Number(x));
+  const isOrb = kind === 'orb';
+  const timed = isOrb || kind === 'holdout';
+  const dateLabel = value => new Date(value).toISOString().slice(0, 10);
+  const xValues = points.map(([x]) => timed ? Date.parse(x) : Number(x));
   const yValues = points.map(([, y]) => Number(y));
   const xMin = xValues[0], xMax = xValues.at(-1);
   const yMin = Math.min(...yValues), yMax = Math.max(...yValues);
@@ -39,7 +42,7 @@ function drawChart(points, isOrb, trades) {
   for (const ratio of [0, .25, .5, .75, 1]) {
     const x = xMin + ratio * (xMax - xMin);
     svg('text', {x: xPos(x), y: 245, 'text-anchor': 'middle'},
-        isOrb ? exchangeTime.format(x) : decimal.format(x));
+        isOrb ? exchangeTime.format(x) : (timed ? dateLabel(x) : decimal.format(x)));
   }
   svg('polyline', {class: 'series', points: xValues.map((x, i) =>
     [xPos(x), yPos(yValues[i])].join(',')).join(' ')});
@@ -62,7 +65,7 @@ function drawChart(points, isOrb, trades) {
     cursor.setAttribute('cx', xPos(xValues[index]));
     cursor.setAttribute('cy', yPos(yValues[index]));
     byId('point').textContent = (isOrb ? exchangeTime.format(Date.parse(x)) + ' ET' :
-      'Spot ' + dollars.format(x)) + ' · ' + dollars.format(y);
+      (timed ? dateLabel(x) + ' UTC' : 'Spot ' + dollars.format(x))) + ' · ' + dollars.format(y);
   };
   inspect.oninput();
 }
@@ -94,10 +97,12 @@ function select(run) {
   byId('result').hidden = false;
   const {result, plan} = run;
   const orb = plan.kind === 'orb';
+  const holdout = plan.kind === 'holdout';
   byId('result-title').textContent = result.title;
   byId('coverage').textContent = orb ?
     result.coverage.date + ' · ' + result.coverage.regular_minutes + ' one-minute bars · New York time' :
-    'Illustrative scenario · USD';
+    (holdout ? result.coverage.start + ' to ' + result.coverage.end_exclusive + ' (exclusive) · ' +
+      result.coverage.days + ' daily bars · Coinbase Exchange' : 'Illustrative scenario · USD');
   byId('follow-up').hidden = !orb;
   byId('trades').hidden = !orb;
   const e = result.evidence;
@@ -105,6 +110,11 @@ function select(run) {
     ['Net P/L', dollars.format(e.ending_cash - e.initial_cash)],
     ['Trades', e.trades.length], ['Opening range', plan.range_minutes + ' min'],
     ['Fees per side', plan.fee_bps + ' bps']
+  ] : holdout ? [
+    ['Holdout return', (e.holdout.return * 100).toFixed(2) + '%'],
+    ['Holdout drawdown', (e.holdout.max_drawdown * 100).toFixed(2) + '%'],
+    ['Buy and hold', (e.holdout_buy_and_hold_return * 100).toFixed(2) + '%'],
+    ['Selected window', e.selected_window + ' days'], ['Holdout bars', e.holdout_bar_count]
   ] : [['Entry cash flow', dollars.format(e.entry_cash_flow)],
        ['Maximum P/L', e.maximum_pnl === null ? 'Unbounded' : dollars.format(e.maximum_pnl)],
        ['Minimum P/L', e.minimum_pnl === null ? 'Unbounded' : dollars.format(e.minimum_pnl)],
@@ -115,8 +125,8 @@ function select(run) {
     return group;
   }));
   byId('chart-title').textContent = orb ? 'Minute closes by bar start · USD (markers show simulated fills)' :
-    'Expiration P/L by underlying price · USD';
-  drawChart(result.chart, orb, orb ? e.trades : []);
+    (holdout ? 'Holdout equity by candle start · USD' : 'Expiration P/L by underlying price · USD');
+  drawChart(result.chart, plan.kind, orb ? e.trades : []);
   if (orb) renderTrades(e.trades);
   byId('notes').replaceChildren(...result.notes.map(note => item('li', note)));
   const {chart, ...evidence} = result;

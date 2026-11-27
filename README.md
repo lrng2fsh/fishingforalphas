@@ -134,3 +134,10 @@ locally by the operator.
 The workstation currently uses a bounded prompt parser and a local single-user workflow.
 General model-assisted planning, additional data providers, and customer release gates
 are tracked in [the product specification](PRODUCT_SPEC.md).
+
+Use **SOL holdout** to run a daily spot crypto study from Coinbase Exchange. To change
+the pair or dates, enter a prompt such as
+`Test SOL-USD from 2025-08-01 to 2025-12-01 with holdout from 2025-10-01`.
+The workflow requires network access and up to 299 completed UTC daily candles.
+It reports coverage gaps, chooses among 5-, 10- and 20-day SMA rules using training data,
+and displays holdout equity and buy-and-hold comparison. The end date is exclusive.

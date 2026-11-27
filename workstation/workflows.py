@@ -1,31 +1,44 @@
 """Translate supported research prompts into deterministic, auditable runs."""
 import csv
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from io import StringIO
 import re
 from zoneinfo import ZoneInfo
 
+from market_data import AssetClass, Instrument
 from options_lab import ExpirationPayoff, OptionLeg
 from orb import run_orb
 from point_in_time import csv_rows
+from research import load_csv, parse_timestamp, run_study
+from workstation.coinbase import CoinbaseDaily
 
 NEW_YORK = ZoneInfo("America/New_York")
 SAMPLE_LIMIT = 2 * 1024 * 1024
 SUPPORT = ("Try ‘Replay the ThetaData sample with a 15-minute ORB’, "
-           "‘Use a 30-minute range’, ‘Double fees’, or ‘Show an example options payoff’.")
+           "‘Use a 30-minute range’, ‘Double fees’, ‘Show an example options payoff’, or use the SOL holdout preset.")
 ORB_PROMPT = re.compile(
     r"(?:replay|backtest|run)(?: the)? thetadata sample"
     r"(?: with (?:a )?(?P<minutes>[0-9]{1,3})[- ]minute (?:orb|opening range breakout))?"
 )
 RANGE_PROMPT = re.compile(r"(?:use |try )?(?:a )?([0-9]{1,3})[- ]minute(?: range| orb)")
 FEE_PROMPT = re.compile(r"(?:use |set fees to )?([0-9]{1,4}(?:\.[0-9]{1,4})?) bps(?: fees)?")
+COINBASE_PROMPT = re.compile(
+    r"test ([a-z0-9]{2,12}-usd) from ([0-9]{4}-[0-9]{2}-[0-9]{2})"
+    r" to ([0-9]{4}-[0-9]{2}-[0-9]{2}) with holdout from ([0-9]{4}-[0-9]{2}-[0-9]{2})"
+)
 OPTION_PROMPTS = {"show an example options payoff", "options payoff", "example options payoff"}
 
 
 def parse_prompt(prompt, previous):
     normalized = " ".join(prompt.lower().split()).rstrip(".?!")
+    if match := COINBASE_PROMPT.fullmatch(normalized):
+        symbol, start, end, cutoff = match.groups()
+        if not date.fromisoformat(start) < date.fromisoformat(cutoff) < date.fromisoformat(end):
+            raise ValueError("The holdout cutoff must be inside the requested dates.")
+        return {"kind": "holdout", "symbol": symbol.upper(), "start": start, "end": end,
+                "holdout_start": cutoff, "windows": [5, 10, 20], "fee_bps": 10.}
     if normalized in OPTION_PROMPTS:
         return {"kind": "payoff", "multiplier": 100, "fee_per_contract": "0.65",
                 "legs": [["call", 1, "100", "4"], ["call", -1, "110", "1.50"]]}
@@ -79,6 +92,29 @@ def normalize_theta(payload):
 
 
 def execute(plan, sample_path):
+    if plan["kind"] == "holdout":
+        instrument = Instrument(plan["symbol"], AssetClass.CRYPTO)
+        start, end = date.fromisoformat(plan["start"]), date.fromisoformat(plan["end"])
+        payload, source = CoinbaseDaily().bars(instrument, start, end)
+        evidence = run_study(payload, instrument, plan["holdout_start"], plan["windows"],
+                             fee_bps=plan["fee_bps"])
+        cutoff = parse_timestamp(plan["holdout_start"])
+        holdout_bars = [bar for bar in load_csv(payload) if bar.timestamp >= cutoff]
+        rate = plan["fee_bps"] / 10000
+        evidence["holdout_buy_and_hold_return"] = (
+            holdout_bars[-1].close / holdout_bars[0].open / (1 + rate) - 1
+        )
+        return {"title": f"{plan['symbol']} · chronological SMA holdout", "source": source,
+                "coverage": {"start": plan["start"], "end_exclusive": plan["end"],
+                             "days": (end - start).days, "timezone": "UTC"},
+                "evidence": evidence,
+                "chart": [[point["date"], point["equity"]] for point in evidence["holdout"]["equity"]],
+                "notes": ["Daily Coinbase Exchange USD spot candles. The end date is exclusive.",
+                          "The SMA window is selected by training return before the holdout date.",
+                          "Prior daily close signals use next daily open proxies, with modeled fees.",
+                          "Long only with fractional sizing, no spread or impact model.",
+                          "Ending equity marks any open position at the final close.",
+                          "Buy and hold includes the initial buy fee and marks at the final close."]}
     if plan["kind"] == "payoff":
         legs = tuple(OptionLeg(*leg) for leg in plan["legs"])
         position = ExpirationPayoff(legs, plan["multiplier"], Decimal(plan["fee_per_contract"]))
