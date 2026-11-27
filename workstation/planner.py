@@ -12,7 +12,7 @@ from urllib.request import Request, build_opener
 from workstation.event_study import crypto_event_study
 from workstation.github_sources import NoRedirect, fetch_pinned_text
 from workstation.workflows import (
-    analyze_chain, analyze_earnings, analyze_scenario, crypto_holdout, expiration_payoff, theta_orb,
+    analyze_chain, analyze_earnings, analyze_orb_replay, analyze_scenario, crypto_holdout, expiration_payoff, theta_orb,
 )
 
 MAX_STEPS = 6
@@ -106,6 +106,11 @@ def tools_for(sample_path, attachments, prompt=""):
              "spot": "number", "positioning": "string", "expiry_limit?": "string",
              "convergence_threshold?": "number"},
             lambda args: with_files(analyze_chain, args, ("chain_csv",))),
+        "orb_replay": Tool("orb_replay", "Replay a long-only equity ORB using attached point-in-time bars and session schedule CSVs. Fees are basis points per side.",
+            {"bars_csv": "string", "sessions_csv": "string", "symbol": "string",
+             "source": "string", "interval_minutes": "integer", "range_minutes": "integer",
+             "fee_bps": "number"},
+            lambda args: with_files(analyze_orb_replay, args, ("bars_csv", "sessions_csv"))),
         "earnings_iv": Tool("earnings", "Point-in-time pre-earnings IV study using attached CSV filenames.",
             {"events_csv": "string", "iv_csv": "string", "sessions_csv": "string",
              "event_source": "string", "iv_source": "string", "iv_series": "string",
