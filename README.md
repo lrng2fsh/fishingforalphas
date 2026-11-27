@@ -136,7 +136,8 @@ The planner can compose up to six tool calls and pass results from earlier steps
 later calculations. The result selector shows each step. The latest 30 completed runs
 survive restarts, with the proposed plan, resolved arguments, results and source hashes.
 A follow-up gets context from the selected prior research run. If a step fails, independent
-steps still run and dependent steps show which results were unavailable.
+steps still run and dependent steps show which results were unavailable. Use **Download
+run evidence** to export the entire saved run, including all steps and chart data.
 
 For crypto, try asking how a 5-, 10- and 20-day SMA strategy on SOL-USD from August through
 November 2025 performed against buy-and-hold using October 1 as the holdout cutoff.
