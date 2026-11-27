@@ -174,6 +174,11 @@ def record_fill(path, *, fill_id, filled_at, symbol, side, quantity, price, fee=
         return _fill_record(row)
 
 
+def _open_positions(db):
+    return db.execute("""SELECT symbol, SUM(quantity) AS quantity,
+        SUM(basis_cents) AS basis_cents FROM paper_lots GROUP BY symbol ORDER BY symbol""")
+
+
 def journal(path):
     with closing(_connect(path)) as db, db:
         db.execute("BEGIN")
@@ -181,13 +186,73 @@ def journal(path):
         fills = [_fill_record(row) for row in db.execute("SELECT * FROM paper_fills ORDER BY ordinal")]
         positions = [{"symbol": row["symbol"], "quantity": row["quantity"],
                       "open_fifo_basis": _amount(row["basis_cents"])}
-                     for row in db.execute("""SELECT symbol, SUM(quantity) AS quantity,
-                         SUM(basis_cents) AS basis_cents FROM paper_lots GROUP BY symbol ORDER BY symbol""")]
+                     for row in _open_positions(db)]
         realized = sum((Decimal(fill["realized_fifo_pnl"]) for fill in fills
                         if fill["realized_fifo_pnl"] is not None), Decimal(0))
         return {"currency": "USD", "mode": "paper-manual", "initial_cash": _amount(account["starting_cents"]),
                 "cash": _amount(account["cash_cents"]), "realized_fifo_pnl": f"{realized:.2f}",
                 "positions": positions, "fills": fills}
+
+
+def portfolio_snapshot(path, *, marked_at, marks=()):
+    """Value current positions with a set of contemporaneous manual USD marks."""
+    timestamp = utc_timestamp(marked_at).isoformat(timespec="microseconds")
+    prices = {}
+    for symbol, price in marks:
+        symbol = symbol.strip().upper()
+        if not SYMBOL.fullmatch(symbol):
+            raise ValueError("A valid equity symbol is required for each mark")
+        if symbol in prices:
+            raise ValueError(f"Duplicate mark for {symbol}")
+        prices[symbol] = _decimal(price, "mark price", 0, 10**7, Decimal("0.0001"))
+
+    with closing(_connect(path)) as db, db:
+        db.execute("BEGIN")
+        account = _account(db)
+        last = db.execute("SELECT filled_at FROM paper_fills ORDER BY ordinal DESC LIMIT 1").fetchone()
+        if last is not None and timestamp < last["filled_at"]:
+            raise ValueError("Mark timestamp precedes the latest fill")
+        rows = list(_open_positions(db))
+        realized = sum(row[0] for row in db.execute(
+            "SELECT realized_cents FROM paper_fills WHERE realized_cents IS NOT NULL"
+        ))
+
+    positions = []
+    missing = []
+    market_value = 0
+    unrealized = 0
+    for row in rows:
+        symbol = row["symbol"]
+        price = prices.get(symbol)
+        position = {"symbol": symbol, "quantity": row["quantity"],
+                    "open_fifo_basis": _amount(row["basis_cents"]),
+                    "mark_price": None, "market_value": None, "unrealized_fifo_pnl": None}
+        if price is None:
+            missing.append(symbol)
+        else:
+            value = int((price * row["quantity"] * 100).to_integral_value(rounding=ROUND_HALF_EVEN))
+            pnl = value - row["basis_cents"]
+            market_value += value
+            unrealized += pnl
+            position.update(mark_price=str(price), market_value=_amount(value),
+                            unrealized_fifo_pnl=_amount(pnl))
+        positions.append(position)
+
+    cash = account["cash_cents"]
+    return {
+        "currency": "USD",
+        "mode": "paper-manual",
+        "marked_at": timestamp,
+        "initial_cash": _amount(account["starting_cents"]),
+        "cash": _amount(cash),
+        "realized_fifo_pnl": _amount(realized),
+        "market_value": None if missing else _amount(market_value),
+        "unrealized_fifo_pnl": None if missing else _amount(unrealized),
+        "equity": None if missing else _amount(cash + market_value),
+        "total_pnl": None if missing else _amount(realized + unrealized),
+        "missing_marks": missing,
+        "positions": positions,
+    }
 
 
 def main():
@@ -203,6 +268,9 @@ def main():
     fill.add_argument("--quantity", type=int, required=True)
     fill.add_argument("--fee", default="0")
     commands.add_parser("journal")
+    valuation = commands.add_parser("portfolio", help="Value open positions using manual marks")
+    valuation.add_argument("--time", required=True)
+    valuation.add_argument("--mark", action="append", nargs=2, metavar=("SYMBOL", "PRICE"), default=[])
     args = parser.parse_args()
     try:
         if args.command == "init":
@@ -212,6 +280,8 @@ def main():
             result = record_fill(args.database, fill_id=args.id, filled_at=args.time,
                                  symbol=args.symbol, side=args.side, quantity=args.quantity,
                                  price=args.price, fee=args.fee)
+        elif args.command == "portfolio":
+            result = portfolio_snapshot(args.database, marked_at=args.time, marks=args.mark)
         else:
             result = journal(args.database)
         print(json.dumps(result, indent=2))

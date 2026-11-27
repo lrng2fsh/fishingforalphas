@@ -71,7 +71,7 @@ pinned versions before adding each integration.
   Models expose both timestamps and the assumed positioning sign. SPX pinning calibration
   requires historical point-in-time chains and an independent evaluation dataset.
 - Delivered a local SQLite paper-fill journal with transactional cash and position checks,
-  idempotent fill IDs, and FIFO realized P/L. Paper order simulation, mark-to-market risk,
+  idempotent fill IDs, FIFO realized P/L, and manually marked portfolio valuation. Paper order simulation,
   and broker reconciliation remain open.
 - AI discovery, forecasting, complete portfolio risk, multi-asset execution, and SaaS deployment
   remain open.

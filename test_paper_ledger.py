@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from paper_ledger import initialize, journal, record_fill
+from paper_ledger import initialize, journal, portfolio_snapshot, record_fill
 
 
 class PaperLedgerTests(unittest.TestCase):
@@ -29,6 +29,35 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(result["cash"], "1084.00")
         self.assertEqual(result["realized_fifo_pnl"], "84.00")
         self.assertEqual(result["positions"], [])
+
+    def test_portfolio_reconciles_equity_after_partial_exit(self):
+        self.fill("buy-a", "buy", 5, "10", "1")
+        self.fill("buy-b", "buy", 5, "20", "1")
+        self.fill("sell-a", "sell", 7, "25", "1")
+        result = portfolio_snapshot(self.path, marked_at="2025-01-02T16:00:00Z",
+                                    marks=[("test", "22")])
+        self.assertEqual(result["equity"], "1088.00")
+        self.assertEqual(result["market_value"], "66.00")
+        self.assertEqual(result["realized_fifo_pnl"], "82.60")
+        self.assertEqual(result["unrealized_fifo_pnl"], "5.40")
+        self.assertEqual(result["total_pnl"], "88.00")
+        self.assertEqual(result["missing_marks"], [])
+
+    def test_portfolio_distinguishes_missing_and_zero_marks(self):
+        self.fill("buy-a", "buy", 1, "10")
+        record_fill(self.path, fill_id="buy-b", filled_at="2025-01-02T15:00:00Z",
+                    symbol="OTHER", side="buy", quantity=1, price="20")
+        result = portfolio_snapshot(self.path, marked_at="2025-01-02T15:00:00Z",
+                                    marks=[("test", "0")])
+        self.assertEqual(result["missing_marks"], ["OTHER"])
+        self.assertIsNone(result["equity"])
+        self.assertIsNone(result["total_pnl"])
+        self.assertEqual(result["positions"][1]["unrealized_fifo_pnl"], "-10.00")
+        with self.assertRaisesRegex(ValueError, "precedes the latest fill"):
+            portfolio_snapshot(self.path, marked_at="2025-01-02T14:59:00Z")
+        with self.assertRaisesRegex(ValueError, "Duplicate mark"):
+            portfolio_snapshot(self.path, marked_at="2025-01-02T15:00:00Z",
+                               marks=[("test", "0"), ("TEST", "10")])
 
     def test_idempotent_retry_and_conflict(self):
         initial = self.fill("retry", "buy", 2, "10.1000")

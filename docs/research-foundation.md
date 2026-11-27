@@ -150,6 +150,13 @@ and partial FIFO basis are rounded to cents. Entry fees increase the purchase lo
 Exit fees reduce proceeds in realized P/L. The remaining basis stays with the open lot.
 The journal returns cash, open shares and basis, per-sale and aggregate realized P/L, and fills.
 
-This is local, manual paper bookkeeping. Broker routing, automatic simulation fills, mark-to-market
-valuation, transfers, corporate actions, multi-currency, reconciliation, and tax reporting remain
+The `portfolio` command reports current positions, cash, market value, account equity,
+and realized and unrealized FIFO P/L. Supply a common timezone-aware timestamp and repeat
+`--mark SYMBOL PRICE` for each open position. Marks are manual USD prices with up to four
+decimal places. The timestamp must be at or after the most recent fill. Any unpriced open
+position is listed under `missing_marks` and portfolio-wide valuation and total P/L are null.
+The report reads the current ledger in one transaction and does not store or retrieve prices.
+
+This is local, manual paper bookkeeping. Broker routing, automatic simulation fills, historical valuations,
+transfers, corporate actions, multi-currency, reconciliation, and tax reporting remain
 outside the ledger.
