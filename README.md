@@ -189,6 +189,15 @@ coverage. The end date is exclusive. The workspace shows all training candidates
 only the selected window on the holdout. The rule passes this screen if it has a
 simulated fill and outperforms buy and hold after modeled fees.
 
+Each saved SMA holdout checks its evaluation dates against completed Coinbase daily
+studies for the same symbol in this workstation. Training, holdout and publication
+event-study dates count, even across conversations, revised prices or changed fees.
+Overlaps within one proposed plan are labeled separately. An overlapping period
+requires fresh dates for a new out-of-sample claim. The original benchmark result
+and candidate scores remain available. Under **Run evidence and inputs**, open a
+matching study at its original step to inspect the overlap. Earlier saved studies
+contribute to the check and retain their original evidence.
+
 For a cross-source event study, attach an events CSV with an `available_at` column
 containing offset-aware publication timestamps. Ask for SOL-USD returns after those
 publications, name the event source, and give a Coinbase candle date window and a holding
