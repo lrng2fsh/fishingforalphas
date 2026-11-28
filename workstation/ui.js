@@ -122,7 +122,7 @@ function renderEarnings(observations) {
   target.replaceChildren(table);
 }
 
-function select(run) {
+function select(run, stepNumber = 1) {
   current = run;
   byId('result').hidden = false;
   const steps = run.plan.kind === 'research' ? run.result.steps : [run];
@@ -130,6 +130,7 @@ function select(run) {
   picker.hidden = byId('step-label').hidden = run.plan.kind !== 'research';
   picker.replaceChildren(...steps.map((step, index) => item('option', (index + 1) + '. ' + (step.result?.title || step.tool + ' (' + step.status + ')'))));
   picker.onchange = () => renderResult(run, steps[picker.selectedIndex]);
+  picker.selectedIndex = stepNumber - 1;
   renderModelProvenance(run.result.model_provenance);
   picker.onchange();
   renderHistory();
@@ -185,12 +186,44 @@ function renderPayoffInputs(plan) {
   }));
 }
 
+function renderHoldoutHistory(evidence) {
+  const summary = byId('holdout-history');
+  const history = evidence?.evaluation_history;
+  summary.hidden = !evidence;
+  byId('holdout-overlaps').hidden = !history?.overlaps.length;
+  if (!evidence) return;
+  if (!history) {
+    summary.textContent = 'This saved holdout has no recorded date-reuse check.';
+    return;
+  }
+  const verdict = {
+    no_recorded_overlap: 'No matching dates in other saved Coinbase daily studies.',
+    shared_in_plan: 'Other steps in this plan use these dates. Independent validation requires fresh dates.',
+    previously_inspected: 'Previously inspected dates. A new out-of-sample claim requires fresh dates.'
+  };
+  summary.textContent = 'Holdout ' + history.start + ' to ' + history.end_exclusive +
+    ' (exclusive, UTC) · ' + verdict[history.status];
+  const roles = {training: 'Training', holdout: 'Holdout', event_study: 'Event study'};
+  byId('more-overlaps').hidden = !history.more_overlaps;
+  byId('overlap-rows').replaceChildren(...history.overlaps.map(match => {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    const label = match.run_id === current.id ? 'This run' : 'Run ' + match.run_id.slice(0, 8);
+    const button = item('button', label + ' · step ' + match.step);
+    button.type = 'button';
+    button.onclick = () => reopenRun(match.run_id, match.step);
+    cell.append(button);
+    row.append(item('td', match.start), item('td', match.end_exclusive), item('td', roles[match.use]), cell);
+    return row;
+  }));
+}
+
 function renderCandidateValidation(evidence) {
   const validation = evidence?.candidate_validation;
   byId('candidate-validation').hidden = !validation;
   if (!validation) return;
   const formatPercent = value => (value * 100).toFixed(2) + '%';
-  byId('candidate-verdict').textContent = (validation.passed ? 'Selected candidate passed' :
+  byId('candidate-verdict').textContent = (validation.passed ? 'Selected candidate passed the after-cost screen' :
     'No candidate passed') + ' · Holdout return versus buy and hold: ' +
     (validation.excess_return * 100).toFixed(2) + " percentage points";
   byId('candidate-reasons').replaceChildren(...validation.reasons.map(reason => item('li', reason)));
@@ -227,6 +260,7 @@ function renderHoldoutFees(rows) {
 
 function renderResult(run, step) {
   const {result, plan} = step;
+  renderHoldoutHistory(plan?.kind === 'holdout' ? result?.evidence : null);
   renderPayoffInputs(result ? plan : null);
   renderCandidateValidation(plan?.kind === 'holdout' ? result?.evidence : null);
   renderHoldoutFees(plan?.kind === 'holdout' ? result?.evidence.holdout_fee_sensitivity : null);
@@ -398,12 +432,10 @@ async function submitRun(event, path, requestBody, onSaved) {
   }
 }
 
-byId('reopen-run').onsubmit = async event => {
-  event.preventDefault();
+async function reopenRun(id, stepNumber = 1) {
   const status = byId('reopen-status');
-  const button = event.currentTarget.querySelector('[type=submit]');
+  const button = byId('reopen-run').querySelector('[type=submit]');
   if (button.disabled) return;
-  const id = byId('saved-run-id').value.toLowerCase();
   const previous = current;
   reopening = true;
   button.disabled = true;
@@ -416,7 +448,7 @@ byId('reopen-run').onsubmit = async event => {
       status.textContent = 'Selection changed while loading. Reopen the run again to view it.';
       return;
     }
-    select(run);
+    select(run, stepNumber);
     status.textContent = 'Saved run reopened.';
   } catch (error) {
     status.textContent = error.message;
@@ -424,6 +456,11 @@ byId('reopen-run').onsubmit = async event => {
     reopening = false;
     button.disabled = false;
   }
+}
+
+byId('reopen-run').onsubmit = event => {
+  event.preventDefault();
+  return reopenRun(byId('saved-run-id').value.toLowerCase());
 };
 
 byId('composer').onsubmit = event => submitRun(event, '/runs', async () => {

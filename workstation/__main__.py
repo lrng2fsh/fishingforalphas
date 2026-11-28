@@ -11,6 +11,7 @@ import re
 import sqlite3
 from uuid import uuid4
 
+from workstation import holdout_history
 from workstation.planner import ModelPlanner, run_research
 from workstation.workflows import analyze_chain, analyze_earnings, analyze_scenario
 
@@ -31,7 +32,10 @@ def encode(value):
 class Runs:
     def __init__(self, path):
         self.path = path
-        self.query("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, payload BLOB NOT NULL)")
+        with closing(sqlite3.connect(path)) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, payload BLOB NOT NULL)")
+            holdout_history.initialize(connection)
 
     def query(self, statement, parameters=()):
         with closing(sqlite3.connect(self.path)) as connection, connection:
@@ -48,8 +52,11 @@ class Runs:
         return json.loads(rows[0][0])
 
     def save(self, run):
-        payload = encode(run)
-        self.query("INSERT INTO runs VALUES (?, ?)", (run["id"], payload))
+        with closing(sqlite3.connect(self.path)) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            holdout_history.record(connection, run)
+            payload = encode(run)
+            connection.execute("INSERT INTO runs VALUES (?, ?)", (run["id"], payload))
         return payload
 
 

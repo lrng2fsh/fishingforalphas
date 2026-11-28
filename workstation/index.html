@@ -98,6 +98,7 @@
         <h2 id="result-title"></h2>
         <button id="download-run" type="button">Download run evidence</button>
         <p id="coverage"></p>
+        <p id="holdout-history" hidden></p>
         <dl id="metrics"></dl>
         <figure id="result-chart">
           <figcaption id="chart-title"></figcaption>
@@ -159,6 +160,16 @@
         <details open><summary>Assumptions</summary><ul id="notes"></ul></details>
         <details>
           <summary>Run evidence and inputs</summary>
+          <section id="holdout-overlaps" hidden>
+            <h3>Overlapping Coinbase research windows</h3>
+            <div class="table-scroll">
+              <table aria-label="Overlapping research windows">
+                <thead><tr><th>Start (UTC)</th><th>End (exclusive)</th><th>Use</th><th>Saved study</th></tr></thead>
+                <tbody id="overlap-rows"></tbody>
+              </table>
+            </div>
+            <p id="more-overlaps" hidden>Additional overlaps are recorded in this workstation.</p>
+          </section>
           <section id="model-provenance" hidden>
             <h3>Planning model</h3>
             <div class="table-scroll">
