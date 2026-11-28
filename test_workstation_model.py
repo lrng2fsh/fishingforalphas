@@ -1,18 +1,19 @@
 """Exercise the workstation and its model transport with loopback HTTP only."""
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from workstation.__main__ import Workstation
-from workstation.planner import MAX_STEPS, ModelPlanner, tools_for, validate_value
+from workstation.planner import MAX_STEPS, ModelPlanner, run_research, tools_for, validate_value
 from workstation.plan_schema import plan_schema
 
 
@@ -128,6 +129,42 @@ class ModelTransportTests(TestCase):
                                    "response_format": "text", "usage": {"total_tokens": 0}})
         self.assertNotIn("usage", planner.provenance({}))
         self.assertNotIn("usage", planner.provenance({"usage": "unknown"}))
+
+    def test_text_and_object_modes_use_the_configured_wire_format_and_timeout(self):
+        body = json.dumps({"choices": [{"message": {"content": '{"clarification":"Which symbol?"}'}}]}).encode()
+        for mode in ("text", "json_object"):
+            with self.subTest(mode=mode), patch("workstation.planner.build_opener") as opener:
+                send = opener.return_value.open
+                send.return_value = BytesIO(body)
+                planner = ModelPlanner("http://localhost/v1/chat/completions", "local",
+                                       response_format=mode, timeout_seconds=90)
+                reply = planner.propose({"tools": {}, "prompt": "Study the price"})
+                request, = send.call_args.args
+                self.assertEqual(send.call_args.kwargs["timeout"], 90)
+                payload = json.loads(request.data)
+                if mode == "text":
+                    self.assertNotIn("response_format", payload)
+                else:
+                    self.assertEqual(payload["response_format"], {"type": "json_object"})
+                self.assertEqual(reply.proposal, {"clarification": "Which symbol?"})
+
+    def test_repeated_named_leg_is_disclosed_before_calculation(self):
+        planner = Mock(model="fixture")
+        leg = {"right": "put", "quantity": 2, "strike": "97", "premium": "1.35"}
+        args = {"legs": [leg, {**leg, "strike": "97.00"}], "multiplier": 100,
+                "fee_per_contract": "0.60", "illustrative": False}
+        planner.propose.return_value = {"steps": [{"tool": "expiration_payoff", "arguments": args},
+            {"tool": "compare_values", "arguments": {"metric": "Price", "left_label": "A", "right_label": "B",
+                                                     "left": 1, "right": 2}}]}
+        _, result = run_research(planner, "Model the puts and compare the prices", None, None, {})
+        self.assertEqual(result["status"], "partial")
+        first, second = result["steps"]
+        self.assertIn("repeated an option leg", first["error"])
+        self.assertNotIn("result", first)
+        self.assertEqual(second["result"]["evidence"]["change"], 1)
+        args["legs"] = [["put", 1, "97", "1.35"], ["put", 1, "97", "1.35"]]
+        _, legacy = run_research(planner, "Model the puts", None, None, {})
+        self.assertEqual(legacy["status"], "completed")
 
     def test_schema_tracks_registered_tools_and_optional_fields(self):
         catalog = tools_for(Path("sample"), {"rules.md": "local content"})

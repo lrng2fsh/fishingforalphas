@@ -78,6 +78,22 @@ def github_excerpt(plan, prompt):
     return {**resolved, "url": plan["url"]}, result
 
 
+def payoff_row(leg):
+    if not isinstance(leg, dict):
+        return leg
+    fields = ("right", "quantity", "strike", "premium")
+    if leg.keys() != set(fields):
+        raise ValueError("Payoff legs require right, quantity, strike and premium.")
+    return [leg[field] for field in fields]
+
+
+def planned_payoff(args):
+    legs = args["legs"]
+    normalized = {**args, "legs": [payoff_row(leg) for leg in legs]}
+    named_legs = any(isinstance(leg, dict) for leg in legs)
+    return normalized, expiration_payoff(normalized, require_distinct=named_legs)
+
+
 def tools_for(sample_path, attachments, prompt=""):
     def attachment(filename):
         if filename not in attachments:
@@ -112,9 +128,12 @@ def tools_for(sample_path, attachments, prompt=""):
             {"symbol": "string", "start": "date", "end": "date", "holding_days": "integer",
              "events_csv": "string", "event_source": "string"},
             lambda args: crypto_event_study(args, attachment(args["events_csv"]).encode()), requires_attachment=True),
-        "expiration_payoff": Tool("payoff", "Single-expiration P/L. Use one leg per distinct side, right, strike and premium. Quantity is the total signed contract count for that leg (positive long, negative short). Do not repeat a leg for each contract. Strike and premium are USD per share as decimal strings. Multiplier is shares per contract. Fee is USD per contract. Set illustrative false for a supplied position.",
+        "expiration_payoff": Tool("payoff", "Single-expiration P/L. Each leg has right (call or put), "
+            "quantity (total signed contracts, positive for long), strike and premium (USD per share, "
+            "decimal strings). Multiplier is shares per contract. Fee is USD per contract. "
+            "Set illustrative false for a supplied position.",
             {"legs": "payoff_legs", "multiplier": "integer", "fee_per_contract": "string", "illustrative": "boolean"},
-            lambda args: (args, expiration_payoff(args))),
+            planned_payoff),
         "option_scenario": Tool("scenario", "European multi-expiry model. Legs are [right, signed quantity, strike string, premium string, expiration date, annual IV fraction]. Rate, dividend yield and IV shift are fractions.",
             {"legs": "rows", "valuation_date": "date", "spot": "number", "rate": "number",
              "dividend_yield": "number", "volatility_shift": "number"}, analyze_scenario),
@@ -261,15 +280,7 @@ def reference(value, index):
 
 def validate_value(value, kind):
     if kind == "payoff_legs" and isinstance(value, list):
-        fields = ("right", "quantity", "strike", "premium")
-        rows = []
-        for leg in value:
-            if isinstance(leg, dict):
-                if leg.keys() != set(fields):
-                    raise ValueError("Payoff legs require right, quantity, strike and premium.")
-                leg = [leg[field] for field in fields]
-            rows.append(leg)
-        value = rows
+        value = [payoff_row(leg) for leg in value]
     if kind in ("string", "date"):
         valid = isinstance(value, str) and 1 <= len(value.strip()) <= 200
         if valid and kind == "date":
@@ -291,7 +302,6 @@ def validate_value(value, kind):
                      for row in value))
     if not valid:
         raise ValueError(f"Invalid planner argument, expected {kind}.")
-    return value
 
 
 def resolve(value, results):
@@ -359,7 +369,8 @@ def run_research(planner, prompt, parent, sample_path, attachments):
                 args = {}
                 for key, value in step["arguments"].items():
                     resolved = resolve(value, results) if isinstance(value, dict) else value
-                    args[key] = validate_value(resolved, tool.fields.get(key, tool.fields.get(key + "?")))
+                    validate_value(resolved, tool.fields.get(key, tool.fields.get(key + "?")))
+                    args[key] = resolved
                 normalized, result = tool.run(args)
                 entry.update(status="completed", plan={**normalized, "kind": tool.kind}, result=result)
             except ValueError as exc:

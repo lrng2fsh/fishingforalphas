@@ -219,6 +219,9 @@ Retain the CSV separately to reproduce the result.
 Enter a custom single-expiration position in the prompt, for example
 `Payoff: buy 1 call 100 at 4, sell 1 call 110 at 1.50`.
 For a reproducible comparison, specify the multiplier and entry commission explicitly.
+The payoff chart shows the resolved position, including each leg's direction, contract
+count, strike and premium. If a model repeats a named leg with identical terms, that
+step reports the ambiguity and independent research steps continue.
 
 Open **Model a multi-expiry position** to enter dated legs, volatility and an optional
 parallel IV shift. The workstation shows a spot-sensitivity curve, position value and

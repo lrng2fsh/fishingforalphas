@@ -79,7 +79,7 @@ class LocalModelTests(TestCase):
         self.assertTrue(all(right == "put" and quantity > 0 and Decimal(strike) == 97
                             and Decimal(premium) == Decimal("1.35")
                             for right, quantity, strike, premium in plan["legs"]))
-        self.assertEqual(sum(leg[1] for leg in plan["legs"]), 2)
+        self.assertEqual(sum(leg[1] for leg in plan["legs"]), 2, plan["legs"])
         evidence = step["result"]["evidence"]
         self.assertEqual(Decimal(evidence["minimum_pnl"]), Decimal("-271.20"))
         self.assertEqual(Decimal(evidence["maximum_pnl"]), Decimal("19128.80"))
