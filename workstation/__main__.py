@@ -127,6 +127,7 @@ class Handler(BaseHTTPRequestHandler):
         self.connection.settimeout(10)
         try:
             body = json.loads(self.rfile.read(int(lengths[0])))
+            parent_step = None
             if exposure:
                 plan, result = analyze_chain(body)
                 prompt = f"{plan['underlying']} chain exposure"
@@ -138,9 +139,10 @@ class Handler(BaseHTTPRequestHandler):
                 plan, result = analyze_scenario(body)
                 prompt, parent_id, previous = "Multi-expiry options scenario", None, {}
             else:
-                if not isinstance(body, dict) or body.keys() - {"prompt", "parent_id", "attachments"}:
-                    raise ValueError("Expected a prompt and optional parent run ID.")
+                if not isinstance(body, dict) or body.keys() - {"prompt", "parent_id", "parent_step", "attachments"}:
+                    raise ValueError("Expected a prompt and optional attachments, parent run ID and step.")
                 prompt, parent_id = body.get("prompt"), body.get("parent_id")
+                parent_step = body.get("parent_step")
                 if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
                     raise ValueError("Enter a prompt of up to 4,000 characters.")
                 if parent_id is not None and (not isinstance(parent_id, str) or len(parent_id) != 32):
@@ -153,11 +155,13 @@ class Handler(BaseHTTPRequestHandler):
                                or value.count("\n") > 12000 for name, value in attachments.items())):
                     raise ValueError("Attach up to six files with at most 12,000 lines each.")
                 plan, result = run_research(self.server.planner, prompt.strip(), parent,
-                                            self.server.sample_path, attachments)
+                                            self.server.sample_path, attachments, parent_step=parent_step)
             run = {"id": uuid4().hex, "created_at": datetime.now(timezone.utc).isoformat(),
                    "prompt": prompt.strip(), "parent_id": parent_id, "plan": plan,
                    "changes": {key: value for key, value in plan.items()
                                if previous.get(key) != value}, "result": result}
+            if parent_step is not None:
+                run["parent_step"] = parent_step
             payload = self.server.runs.save(run)
         except (ValueError, OverflowError) as exc:
             self.error(422, str(exc))

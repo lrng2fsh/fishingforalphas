@@ -27,6 +27,7 @@
       <h1 id="title">Research workstation</h1>
       <form id="composer">
         <label for="prompt">Research prompt</label>
+        <p id="followup-context" hidden></p>
         <div class="input-row">
           <input id="prompt" maxlength="4000" required placeholder="What would you like to research?">
           <button type="submit">Run research</button>
@@ -100,6 +101,17 @@
         <p id="coverage"></p>
         <p id="holdout-history" hidden></p>
         <dl id="metrics"></dl>
+        <details id="parent-comparison" hidden>
+          <summary>Changes from selected parent step</summary>
+          <p id="comparison-summary"></p>
+          <div class="table-scroll" id="input-differences" hidden>
+            <table aria-label="Changes to resolved inputs and source hashes">
+              <thead><tr><th>Input</th><th>Parent value</th><th>Current value</th></tr></thead>
+              <tbody id="comparison-rows"></tbody>
+            </table>
+          </div>
+          <button type="button" id="open-parent-step"></button>
+        </details>
         <figure id="result-chart">
           <figcaption id="chart-title"></figcaption>
           <label id="exposure-series-label" for="exposure-series" hidden>Exposure series</label>

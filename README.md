@@ -171,7 +171,15 @@ opening ranges on the configured ThetaData sample after 5 basis points of fees p
 The planner can compose up to six tool calls and pass results from earlier steps into
 later calculations. The result selector shows each step. The latest 30 completed runs
 survive restarts, with the proposed plan, resolved arguments, results and source hashes.
-A follow-up gets context from the selected prior research run. If a step fails, independent
+A follow-up includes the saved step currently displayed and the surrounding plan.
+For example, select the 30-minute replay and ask to rerun just that range at 12 bps
+per side. Open **Changes from selected parent step** to inspect the before-and-after
+resolved inputs and recorded source hashes for each comparable result. Use **Open
+parent step** to return to the original evidence. The JSON export retains this
+comparison. API clients can send a one-based `parent_step` with `parent_id`.
+Omitting the step keeps the entire prior run as context.
+
+If a step fails, independent
 steps still run and dependent steps show which results were unavailable. Use **Download
 run evidence** to export the entire saved run, including all steps and chart data.
 

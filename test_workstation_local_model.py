@@ -16,6 +16,7 @@ from workstation.planner import ModelPlanner
 REPLAY = ("Compare 15-minute and 30-minute opening range breakouts on the configured "
           "ThetaData stock sample. Use 5 basis points of fees per side for both. Show both replays.")
 FOLLOWUP = "Now rerun the same sample with a 20-minute opening range. Keep the fee the same."
+FOCUSED_FOLLOWUP = "Rerun only this opening range at 12 basis points per side. Keep its original range and sample."
 PAYOFF = ("Chart my expiration payoff for two long puts at the same $97 strike. I paid $1.35 "
           "per share for each put. Each contract covers 100 shares and the entry fee is $0.60 per contract.")
 
@@ -28,8 +29,9 @@ class LocalModelTests(TestCase):
             self.fail("Set FFA_PLANNER_MODEL and a loopback FFA_PLANNER_URL for local model verification.")
         self.db = Path(self.enterContext(TemporaryDirectory())) / "runs.sqlite"
 
-    def submit(self, origin, prompt, parent=None):
-        request = Request(origin + "/runs", json.dumps({"prompt": prompt, "parent_id": parent}).encode(),
+    def submit(self, origin, prompt, parent=None, parent_step=None):
+        request = Request(origin + "/runs", json.dumps({"prompt": prompt, "parent_id": parent,
+                          "parent_step": parent_step}).encode(),
                           {"Content-Type": "application/json", "Origin": origin})
         try:
             with urlopen(request, timeout=self.planner.timeout_seconds + 10) as response:
@@ -54,6 +56,14 @@ class LocalModelTests(TestCase):
         with serving(Workstation(0, self.db, Path(sample), self.planner)) as origin:
             initial = self.submit(origin, REPLAY)
             followup = self.submit(origin, FOLLOWUP, initial["id"])
+            number, = [i for i, step in enumerate(initial["result"]["steps"], 1)
+                       if step["tool"] == "theta_orb" and step["plan"]["range_minutes"] == 30]
+            focused = self.submit(origin, FOCUSED_FOLLOWUP, initial["id"], number)
+        self.assertEqual(focused["parent_step"], number)
+        changed, = focused["result"]["steps"]
+        self.assertEqual(changed["plan"], {"kind": "orb", "range_minutes": 30, "fee_bps": 12})
+        self.assertEqual(changed["parent_comparison"], {"status": "compared",
+                         "arguments": [{"field": "fee_bps", "before": 5, "after": 12}], "source_hashes": []})
         self.assertEqual(followup["parent_id"], initial["id"])
         for run, ranges in ((initial, [15, 30]), (followup, [20])):
             steps = run["result"]["steps"]

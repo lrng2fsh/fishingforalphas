@@ -122,13 +122,21 @@ function renderEarnings(observations) {
   target.replaceChildren(table);
 }
 
+function stepTitle(step) {
+  const title = step.result?.title || step.tool + ' (' + step.status + ')';
+  if (step.result && ['orb', 'orb_replay'].includes(step.plan.kind)) {
+    return title + ' · ' + step.plan.range_minutes + ' min, ' + step.plan.fee_bps + ' bps per side';
+  }
+  return title;
+}
+
 function select(run, stepNumber = 1) {
   current = run;
   byId('result').hidden = false;
   const steps = run.plan.kind === 'research' ? run.result.steps : [run];
   const picker = byId('research-step');
   picker.hidden = byId('step-label').hidden = run.plan.kind !== 'research';
-  picker.replaceChildren(...steps.map((step, index) => item('option', (index + 1) + '. ' + (step.result?.title || step.tool + ' (' + step.status + ')'))));
+  picker.replaceChildren(...steps.map((step, index) => item('option', (index + 1) + '. ' + stepTitle(step))));
   picker.onchange = () => renderResult(run, steps[picker.selectedIndex]);
   picker.selectedIndex = stepNumber - 1;
   renderModelProvenance(run.result.model_provenance);
@@ -258,8 +266,43 @@ function renderHoldoutFees(rows) {
   }));
 }
 
+function renderParentComparison(run, comparison) {
+  byId('parent-comparison').hidden = !comparison;
+  if (!comparison) return;
+  const openParent = byId('open-parent-step');
+  openParent.textContent = 'Open parent step ' + run.parent_step;
+  openParent.onclick = () => reopenRun(run.parent_id, run.parent_step);
+  const rows = [];
+  let summary;
+  if (comparison.status === 'different_tool') {
+    summary = 'Parent tool ' + comparison.before + ' · current tool ' + comparison.after + '.';
+  } else if (comparison.status === 'unavailable') {
+    summary = 'Resolved inputs are available for completed steps. Parent step ' + comparison.before +
+      ' · current step ' + comparison.after + '.';
+  } else {
+    const labels = {fee_bps: 'Fee per side (bps)', range_minutes: 'Opening range (minutes)'};
+    for (const change of comparison.arguments) rows.push([labels[change.field] || change.field, change]);
+    for (const change of comparison.source_hashes) rows.push([change.field, change]);
+    summary = rows.length ? 'Compared with parent step ' + run.parent_step + '.' :
+      'Resolved inputs and recorded source hashes match the selected parent step.';
+  }
+  const display = value => value === undefined ? 'Not present' :
+    (typeof value === 'string' ? value : JSON.stringify(value));
+  byId('comparison-summary').textContent = summary;
+  byId('input-differences').hidden = !rows.length;
+  byId('comparison-rows').replaceChildren(...rows.map(([label, change]) => {
+    const row = document.createElement('tr');
+    row.append(item('th', label), item('td', display(change.before)), item('td', display(change.after)));
+    return row;
+  }));
+}
+
 function renderResult(run, step) {
   const {result, plan} = step;
+  const context = byId('followup-context');
+  context.hidden = false;
+  context.textContent = 'Following up on step ' + (byId('research-step').selectedIndex + 1) + ' · ' + stepTitle(step);
+  renderParentComparison(run, step.parent_comparison);
   renderHoldoutHistory(plan?.kind === 'holdout' ? result?.evidence : null);
   renderPayoffInputs(result ? plan : null);
   renderCandidateValidation(plan?.kind === 'holdout' ? result?.evidence : null);
@@ -472,6 +515,7 @@ byId('composer').onsubmit = event => submitRun(event, '/runs', async () => {
     throw new Error('Each attachment needs a unique filename.');
   }
   return {prompt: byId('prompt').value, parent_id: current?.id,
+    parent_step: current ? byId('research-step').selectedIndex + 1 : undefined,
     attachments: Object.fromEntries(await Promise.all(files.map(async file => [file.name, await file.text()])))};
 }, () => { byId('prompt').value = ''; });
 
