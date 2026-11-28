@@ -130,6 +130,7 @@ function select(run) {
   picker.hidden = byId('step-label').hidden = run.plan.kind !== 'research';
   picker.replaceChildren(...steps.map((step, index) => item('option', (index + 1) + '. ' + (step.result?.title || step.tool + ' (' + step.status + ')'))));
   picker.onchange = () => renderResult(run, steps[picker.selectedIndex]);
+  renderModelProvenance(run.result.model_provenance);
   picker.onchange();
   renderHistory();
 }
@@ -145,6 +146,44 @@ byId('download-run').onclick = () => {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+
+function renderModelProvenance(receipt) {
+  byId('model-provenance').hidden = !receipt;
+  if (!receipt) return;
+  const rows = [
+    ['Provider host', receipt.provider_host], ['Requested model', receipt.requested_model],
+    ['Reported model', receipt.reported_model], ['Model fingerprint', receipt.system_fingerprint],
+    ['Response format', receipt.response_format]
+  ];
+  if (receipt.usage) {
+    rows.push(['Prompt tokens', receipt.usage.prompt_tokens], ['Completion tokens', receipt.usage.completion_tokens],
+      ['Total tokens', receipt.usage.total_tokens]);
+  } else {
+    rows.push(['Token usage', 'Unavailable from provider']);
+  }
+  byId('model-fields').replaceChildren(...rows.filter(([, value]) => value != null).map(([label, value]) => {
+    const row = document.createElement('tr');
+    const header = item('th', label);
+    header.scope = 'row';
+    row.append(header, item('td', value));
+    return row;
+  }));
+}
+
+function renderPayoffInputs(plan) {
+  const legs = plan?.kind === 'payoff' ? plan.legs : null;
+  byId('payoff-inputs').hidden = !legs?.length;
+  if (!legs?.length) return;
+  byId('payoff-terms').textContent = plan.multiplier + ' shares per contract · USD ' +
+    plan.fee_per_contract + ' entry fee per contract';
+  byId('payoff-legs').replaceChildren(...legs.map(([right, quantity, strike, premium]) => {
+    const row = document.createElement('tr');
+    const header = item('th', (quantity > 0 ? 'Long ' : 'Short ') + right);
+    header.scope = 'row';
+    row.append(header, item('td', Math.abs(quantity)), item('td', strike), item('td', premium));
+    return row;
+  }));
+}
 
 function renderCandidateValidation(evidence) {
   const validation = evidence?.candidate_validation;
@@ -188,6 +227,7 @@ function renderHoldoutFees(rows) {
 
 function renderResult(run, step) {
   const {result, plan} = step;
+  renderPayoffInputs(result ? plan : null);
   renderCandidateValidation(plan?.kind === 'holdout' ? result?.evidence : null);
   renderHoldoutFees(plan?.kind === 'holdout' ? result?.evidence.holdout_fee_sensitivity : null);
   byId('metrics').hidden = !result;

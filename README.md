@@ -125,10 +125,46 @@ Configure the model before starting the workstation:
 - Set `FFA_PLANNER_API_KEY` if the endpoint requires authentication.
 - Set `FFA_PLANNER_URL` to the full Chat Completions endpoint for a compatible hosted
   or local provider. It defaults to OpenAI. Local HTTP endpoints must use loopback.
+- Set `FFA_PLANNER_RESPONSE_FORMAT` to `json_schema` if the endpoint accepts the
+  workstation's tool schema, or `json_object` if it supports JSON mode. The default
+  `text` requests JSON in the instructions. Every mode validates the plan before dispatch.
+- Set `FFA_PLANNER_TIMEOUT_SECONDS` to a whole number from 1 to 300 for slower models.
+  The default is 20 seconds.
 
 The model receives the prompt, tool catalog, attachment filenames and relevant prior
 run context. Raw CSV contents are processed locally. Use a local model if the prompt
 or filenames contain sensitive information.
+
+Open **Run evidence and inputs** for the provider host, requested model, available
+provider-reported model and fingerprint, and reported token counts. The receipt stays
+with the saved run and its JSON export after the model disconnects. Counts are in
+tokens. This receipt covers planning calls that produced a saved run.
+
+To qualify a local model, start a compatible inference server and set the explicit
+loopback URL. The following configuration was tested on CPU with llama.cpp build
+`b12818` and Qwen's `Qwen2.5-7B-Instruct-GGUF` revision
+`bb5d59e06d9551d752d08b292a50eb208b07ab1f`. Place both Q4_K_M shards together.
+
+```sh
+llama-server --offline -ngl 0 -t 7 -c 8192 --parallel 1 --temp 0 --seed 42 \
+  -m /path/to/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf \
+  --alias qwen2.5-7b-instruct-q4_k_m --host 127.0.0.1 --port 18567
+```
+
+In a second shell, run the live model acceptance checks against the original sample.
+
+```sh
+FFA_PLANNER_MODEL=qwen2.5-7b-instruct-q4_k_m \
+FFA_PLANNER_URL=http://127.0.0.1:18567/v1/chat/completions \
+FFA_PLANNER_RESPONSE_FORMAT=json_schema FFA_PLANNER_TIMEOUT_SECONDS=100 \
+FFA_THETA_ACCEPTANCE_CSV=/path/to/STOCK/ohlc.csv FFA_VERIFY_LOCAL_MODEL=1 \
+python -m unittest -v test_workstation_local_model
+```
+
+The checks ask for two fee-adjusted ORB replays, a linked change to the opening range,
+and expiration payoffs for two long puts and an unequal-quantity call spread. They
+verify the resulting inputs, fills and P/L through the workstation HTTP API. Run them
+again when changing models.
 
 Ask a research question in your own words. For example, ask to compare 15- and 30-minute
 opening ranges on the configured ThetaData sample after 5 basis points of fees per side.
@@ -183,6 +219,9 @@ Retain the CSV separately to reproduce the result.
 Enter a custom single-expiration position in the prompt, for example
 `Payoff: buy 1 call 100 at 4, sell 1 call 110 at 1.50`.
 For a reproducible comparison, specify the multiplier and entry commission explicitly.
+The payoff chart shows the resolved position, including each leg's direction, contract
+count, strike and premium. If a model repeats a named leg with identical terms, that
+step reports the ambiguity and independent research steps continue.
 
 Open **Model a multi-expiry position** to enter dated legs, volatility and an optional
 parallel IV shift. The workstation shows a spot-sensitivity curve, position value and

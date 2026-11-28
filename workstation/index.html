@@ -113,6 +113,16 @@
           <input type="range" id="inspect" min="0" value="0">
           <output id="point" for="inspect"></output>
         </figure>
+        <section id="payoff-inputs" hidden>
+          <h3>Position used for payoff</h3>
+          <p id="payoff-terms"></p>
+          <div class="table-scroll">
+            <table aria-label="Payoff position">
+              <thead><tr><th>Leg</th><th>Contracts</th><th>Strike (USD)</th><th>Premium per share (USD)</th></tr></thead>
+              <tbody id="payoff-legs"></tbody>
+            </table>
+          </div>
+        </section>
         <section id="candidate-validation" hidden>
           <h3>Candidate validation</h3>
           <p id="candidate-verdict"></p>
@@ -147,7 +157,16 @@
           <div class="table-scroll" id="earnings-table"></div>
         </section>
         <details open><summary>Assumptions</summary><ul id="notes"></ul></details>
-        <details><summary>Run evidence and inputs</summary><pre id="evidence"></pre></details>
+        <details>
+          <summary>Run evidence and inputs</summary>
+          <section id="model-provenance" hidden>
+            <h3>Planning model</h3>
+            <div class="table-scroll">
+              <table aria-label="Planning model evidence"><tbody id="model-fields"></tbody></table>
+            </div>
+          </section>
+          <pre id="evidence"></pre>
+        </details>
       </article>
     </section>
   </main>

@@ -102,10 +102,15 @@ def crypto_holdout(plan):
                       "Buy and hold includes the initial buy fee and marks at the final close."]}
 
 
-def expiration_payoff(plan):
+def expiration_payoff(plan, *, require_distinct=False):
     if any(len(row) != 4 for row in plan["legs"]):
         raise ValueError("Payoff legs must contain four fields.")
     legs = tuple(OptionLeg(*leg) for leg in plan["legs"])
+    if require_distinct:
+        terms = {(leg.right, leg.quantity > 0, leg.strike, leg.premium) for leg in legs}
+        if len(terms) != len(legs):
+            raise ValueError("The planner repeated an option leg. Specify one total contract count "
+                             "for each distinct direction, right, strike and premium.")
     position = ExpirationPayoff(legs, plan["multiplier"], Decimal(plan["fee_per_contract"]))
     evidence = position.summarize()
     prices = [leg.strike for leg in legs]
