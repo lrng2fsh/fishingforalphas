@@ -2,15 +2,18 @@
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest import TestCase
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from workstation.__main__ import Workstation
-from workstation.planner import ModelPlanner
+from workstation.planner import MAX_STEPS, ModelPlanner, tools_for, validate_value
+from workstation.plan_schema import plan_schema
 
 
 @contextmanager
@@ -30,7 +33,7 @@ class ModelTransportTests(TestCase):
         received = []
         status = 200
         proposal = {"steps": [{"tool": "expiration_payoff", "arguments": {
-            "legs": [["put", 1, "100", "2"]], "multiplier": 100,
+            "legs": [{"right": "put", "quantity": 1, "strike": "100", "premium": "2"}], "multiplier": 100,
             "fee_per_contract": "0.65", "illustrative": True,
         }}]}
 
@@ -43,12 +46,15 @@ class ModelTransportTests(TestCase):
                 if status == 200:
                     self.wfile.write(json.dumps({"choices": [
                         {"message": {"content": json.dumps(proposal)}}
-                    ]}).encode())
+                    ], "model": "fixture-r2", "system_fingerprint": "fp_fixture",
+                        "usage": {"prompt_tokens": 98, "completion_tokens": 24, "total_tokens": 122,
+                                  "private": "fixture-key"}, "internal": "fixture-key"}).encode())
 
         with TemporaryDirectory() as directory, serving(
             ThreadingHTTPServer(("127.0.0.1", 0), Provider)
         ) as provider_origin:
-            planner = ModelPlanner(provider_origin + "/v1/chat/completions", "fixture-model", "fixture-key")
+            planner = ModelPlanner(provider_origin + "/tenant-private/v1/chat/completions", "fixture-model",
+                                   "fixture-key", "json_schema")
             with serving(Workstation(0, Path(directory) / "runs.sqlite", None, planner)) as origin:
                 def submit(prompt, parent_id=None):
                     request = Request(origin + "/runs", json.dumps({
@@ -60,20 +66,81 @@ class ModelTransportTests(TestCase):
 
                 run = submit("Show an illustrative long put payoff.")
                 self.assertEqual(run["plan"]["model"], "fixture-model")
+                self.assertEqual(run["result"]["steps"][0]["plan"]["legs"], [["put", 1, "100", "2"]])
                 self.assertEqual(run["result"]["steps"][0]["result"]["evidence"]["minimum_pnl"], "-200.65")
+                self.assertEqual(run["result"]["model_provenance"], {
+                    "provider_host": "127.0.0.1", "requested_model": "fixture-model",
+                    "reported_model": "fixture-r2", "system_fingerprint": "fp_fixture",
+                    "response_format": "json_schema",
+                    "usage": {"prompt_tokens": 98, "completion_tokens": 24, "total_tokens": 122}})
+                for private in ("tenant-private", "fixture-key"):
+                    self.assertNotIn(private, json.dumps(run))
                 path, authorization, payload = received[0]
-                self.assertEqual((path, authorization), ("/v1/chat/completions", "Bearer fixture-key"))
+                self.assertEqual((path, authorization), ("/tenant-private/v1/chat/completions", "Bearer fixture-key"))
                 self.assertEqual(payload["model"], "fixture-model")
                 self.assertNotIn("fixture-key", json.dumps(payload))
-                status = 503
-                with self.assertRaises(HTTPError) as failure:
-                    submit("Try a lower strike.", run["id"])
-                with failure.exception as response:
-                    self.assertEqual(response.code, 422)
-                    self.assertIn("could not complete planning", json.load(response)["error"])
+                self.assertEqual(payload["response_format"]["type"], "json_schema")
+                schema = payload["response_format"]["json_schema"]["schema"]
+                self.assertIn("expiration_payoff", json.dumps(schema))
+                self.assertNotIn("document_excerpt", json.dumps(schema))
+                system, user = payload["messages"]
+                self.assertIn("expiration_payoff", system["content"])
+                self.assertNotIn(run["prompt"], system["content"])
+                self.assertNotIn("tools", json.loads(user["content"]))
+                for status, expected in ((401, "denied access"), (403, "denied access"),
+                                         (400, "response format"), (422, "response format"),
+                                         (429, "quota limit"), (503, "could not complete planning")):
+                    with self.subTest(status=status), self.assertRaises(HTTPError) as failure:
+                        submit("Try a lower strike.", run["id"])
+                    with failure.exception as response:
+                        self.assertEqual(response.code, 422)
+                        self.assertIn(expected, json.load(response)["error"])
                 context = json.loads(received[1][2]["messages"][1]["content"])
                 self.assertEqual(context["prior_run"]["plan"], run["plan"])
+                self.assertNotIn("model_provenance", json.dumps(context))
                 with urlopen(origin + "/runs/" + run["id"], timeout=3) as response:
                     self.assertEqual(json.load(response), run)
                 with urlopen(origin + "/runs", timeout=3) as response:
                     self.assertEqual(json.load(response), [run])
+
+    def test_connector_modes_and_timeout(self):
+        settings = {"FFA_PLANNER_MODEL": "local", "FFA_PLANNER_URL": "http://localhost:8090/v1/chat/completions"}
+        with patch.dict(os.environ, settings, clear=True):
+            default = ModelPlanner.from_environment()
+            self.assertEqual((default.response_format, default.timeout_seconds), ("text", 20))
+            for mode in ("json_object", "json_schema"):
+                os.environ.update(FFA_PLANNER_RESPONSE_FORMAT=mode, FFA_PLANNER_TIMEOUT_SECONDS="120")
+                planner = ModelPlanner.from_environment()
+                self.assertEqual((planner.response_format, planner.timeout_seconds), (mode, 120))
+            for value in ("0", "301", "1.5", ""):
+                os.environ["FFA_PLANNER_TIMEOUT_SECONDS"] = value
+                with self.assertRaisesRegex(ValueError, "TIMEOUT_SECONDS"):
+                    ModelPlanner.from_environment()
+            os.environ["FFA_PLANNER_RESPONSE_FORMAT"] = "guess"
+            with self.assertRaisesRegex(ValueError, "RESPONSE_FORMAT"):
+                ModelPlanner.from_environment()
+
+    def test_only_available_provider_metadata_is_retained(self):
+        planner = ModelPlanner("https://models.example/private", "operator-alias", "fixture-key")
+        receipt = planner.provenance({"model": "fixture-key", "system_fingerprint": "bad\nvalue",
+                                     "usage": {"prompt_tokens": True, "completion_tokens": -1, "total_tokens": 0}})
+        self.assertEqual(receipt, {"provider_host": "models.example", "requested_model": "operator-alias",
+                                   "response_format": "text", "usage": {"total_tokens": 0}})
+        self.assertNotIn("usage", planner.provenance({}))
+        self.assertNotIn("usage", planner.provenance({"usage": "unknown"}))
+
+    def test_schema_tracks_registered_tools_and_optional_fields(self):
+        catalog = tools_for(Path("sample"), {"rules.md": "local content"})
+        schema = plan_schema({name: tool.describe() for name, tool in catalog.items()}, MAX_STEPS)
+        choices = schema["anyOf"][0]["properties"]["steps"]["items"]["anyOf"]
+        arguments = {variant["properties"]["tool"]["const"]: variant["properties"]["arguments"]
+                     for variant in choices}
+        self.assertEqual(arguments.keys(), catalog.keys())
+        for name, tool in catalog.items():
+            self.assertEqual(set(arguments[name]["required"]), {key for key in tool.fields if not key.endswith("?")})
+            self.assertEqual(arguments[name]["properties"].keys(), {key.rstrip("?") for key in tool.fields})
+            self.assertFalse(arguments[name]["additionalProperties"])
+        self.assertIn("last_line", arguments["document_excerpt"]["properties"])
+        self.assertNotIn("last_line", arguments["document_excerpt"]["required"])
+        with self.assertRaisesRegex(ValueError, "Payoff legs require"):
+            validate_value([{"right": "put", "contracts": 1, "strike": "100", "premium": "2"}], "payoff_legs")
