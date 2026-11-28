@@ -87,6 +87,20 @@ class SelectedStepTests(TestCase):
         self.assertEqual(failed, {"status": "unavailable", "before": "completed", "after": "failed"})
         self.assertEqual(different, {"status": "different_tool", "before": "document", "after": "expiration_payoff"})
 
+    def test_retry_of_selected_failed_step_exposes_its_proposal_without_fabricating_resolved_inputs(self):
+        bad = self.document(3, 4)
+        self.planner.propose.return_value = {"steps": [self.document(1, 1), bad]}
+        parent = self.post("Read both ranges.", attachments={"rules.md": "One line"})
+        self.planner.propose.return_value = {"steps": [self.document(1, 1)]}
+        child = self.post("Use the first line for this one.", parent_id=parent["id"], parent_step=2,
+                          attachments={"rules.md": "One line"})
+        focus = self.planner.propose.call_args.args[0]["prior_run"]["selected_step"]
+        self.assertEqual(focus["status"], "failed")
+        self.assertEqual(focus["proposed_arguments"], bad["arguments"])
+        self.assertIn("within the document", focus["error"])
+        self.assertEqual(child["result"]["steps"][0]["parent_comparison"],
+                         {"status": "unavailable", "before": "failed", "after": "completed"})
+
     def test_nested_source_hashes_and_optional_fields(self):
         a, b = "a" * 64, "b" * 64
         before = {"plan": {"kind": "earnings", "opt": None},

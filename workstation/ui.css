@@ -88,6 +88,7 @@ label[hidden] { display: none; }
 .research-attachments input { display: block; max-width: 100%; margin-top: 4px; }
 
 #research-step { max-width: 100%; margin-bottom: 10px; }
+#followup-context { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
 
 #metrics[hidden] { display: none; }
 

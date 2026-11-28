@@ -56,14 +56,17 @@ class LocalModelTests(TestCase):
         with serving(Workstation(0, self.db, Path(sample), self.planner)) as origin:
             initial = self.submit(origin, REPLAY)
             followup = self.submit(origin, FOLLOWUP, initial["id"])
-            number, = [i for i, step in enumerate(initial["result"]["steps"], 1)
-                       if step["tool"] == "theta_orb" and step["plan"]["range_minutes"] == 30]
-            focused = self.submit(origin, FOCUSED_FOLLOWUP, initial["id"], number)
-        self.assertEqual(focused["parent_step"], number)
-        changed, = focused["result"]["steps"]
-        self.assertEqual(changed["plan"], {"kind": "orb", "range_minutes": 30, "fee_bps": 12})
-        self.assertEqual(changed["parent_comparison"], {"status": "compared",
-                         "arguments": [{"field": "fee_bps", "before": 5, "after": 12}], "source_hashes": []})
+            for number, source in enumerate(initial["result"]["steps"], 1):
+                if source["tool"] != "theta_orb":
+                    continue
+                with self.subTest(selected_range=source["plan"]["range_minutes"]):
+                    focused = self.submit(origin, FOCUSED_FOLLOWUP, initial["id"], number)
+                    self.assertEqual(focused["parent_step"], number)
+                    changed, = focused["result"]["steps"]
+                    self.assertEqual(changed["plan"], {**source["plan"], "fee_bps": 12})
+                    self.assertEqual(changed["parent_comparison"], {"status": "compared",
+                                     "arguments": [{"field": "fee_bps", "before": 5, "after": 12}],
+                                     "source_hashes": []})
         self.assertEqual(followup["parent_id"], initial["id"])
         for run, ranges in ((initial, [15, 30]), (followup, [20])):
             steps = run["result"]["steps"]

@@ -340,6 +340,9 @@ def run_research(planner, prompt, parent, sample_path, attachments, *, parent_st
                                      "status": focused.get("status", "completed")}
         if "tool" in focused:
             previous["selected_step"]["tool"] = focused["tool"]
+        if focused.get("status") in ("failed", "blocked") and parent["plan"]["kind"] == "research":
+            previous["selected_step"]["proposed_arguments"] = parent["plan"]["steps"][parent_step - 1]["arguments"]
+            previous["selected_step"]["error"] = focused["error"]
     reply = planner.propose({
         "prompt": prompt, "prior_run": previous, "attachments": list(attachments),
         "today_utc": datetime.now(timezone.utc).date().isoformat(),
