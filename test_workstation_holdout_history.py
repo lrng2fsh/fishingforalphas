@@ -97,6 +97,25 @@ class HoldoutHistoryTests(TestCase):
         self.assertEqual(self.history(new)["overlaps"], [{"run_id": old["id"], "step": 2, "use": "event_study",
                                                          "start": "2025-08-29", "end_exclusive": "2025-09-01"}])
 
+    def test_benchmark_win_on_reused_dates_requires_fresh_evidence(self):
+        for offset, candle in enumerate(self.candles[24:31]):
+            price = 124 - 5 * offset
+            candle[1:5] = [price - 1, price + 1, price, price]
+        runs = Runs(self.db)
+        prior_ids = set()
+        for _ in range(7):
+            prior = self.study()
+            runs.save(prior)
+            prior_ids.add(prior["id"])
+        retest = json.loads(runs.save(self.study(fee_bps=25)))
+        evidence = retest["result"]["steps"][0]["result"]["evidence"]
+        self.assertTrue(evidence["candidate_validation"]["passed"])
+        review = evidence["evaluation_history"]
+        self.assertTrue(review["fresh_dates_required"])
+        self.assertTrue(review["more_overlaps"])
+        self.assertEqual(len(review["overlaps"]), 6)
+        self.assertTrue(all(row["run_id"] in prior_ids for row in review["overlaps"]))
+
     def test_simultaneous_saves_and_failed_write_rollback(self):
         runs = Runs(self.db)
         broken = self.study()
